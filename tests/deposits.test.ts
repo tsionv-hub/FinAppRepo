@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupOf, shortName, impliedReturn, returnBadge, nextDepositId, nextId, parseDate, parseDeposits, parseGrants, parseHoldings, type Holding } from '../src/model';
+import { groupOf, shortName, impliedReturn, returnBadge, officialBest, nextDepositId, nextId, parseDate, parseDeposits, parseGrants, parseHoldings, type Holding } from '../src/model';
 import { depositedAfter, grantRow } from '../src/sheets/data';
 
 describe('deposits', () => {
@@ -104,20 +104,37 @@ describe('short names for charts', () => {
 
 describe('return pill source', () => {
   const today = new Date('2026-11-29T00:00:00Z');
+  const o5 = { pct: 11.47, period: 'avg5' as const };
   it('shows nothing for cash, whatever its deposits', () => {
     expect(returnBadge('Cash', [{ date: '2026-09-10', amount: 7800 }], 7531, today, null)).toBeNull();
-    expect(returnBadge('Cash', [], 1000, today, 5)).toBeNull();
+    expect(returnBadge('Cash', [], 1000, today, o5)).toBeNull();
   });
   it('a year or more of deposits: the yearly return', () => {
-    const b = returnBadge('Brokerage', [{ date: '2024-11-29', amount: 100 }], 121, today, 9);
+    const b = returnBadge('Brokerage', [{ date: '2024-11-29', amount: 100 }], 121, today, o5);
     expect(b?.kind).toBe('year');
     expect(b!.pct).toBeCloseTo(10, 0);
   });
   it('under a year: the plain return since the first deposit, not annualized', () => {
-    expect(returnBadge('Brokerage', [{ date: '2026-09-10', amount: 39585.88 }], 41168, today, 12)).toEqual({ kind: 'since', pct: expect.closeTo(4.0, 1), since: '2026-09-10' });
+    expect(returnBadge('Brokerage', [{ date: '2026-09-10', amount: 39585.88 }], 41168, today, o5)).toEqual({ kind: 'since', pct: expect.closeTo(4.0, 1), since: '2026-09-10' });
   });
-  it('no deposits: the official 5-year average, else nothing', () => {
-    expect(returnBadge('Study fund', [], 230000, today, 11.47)).toEqual({ kind: 'official5', pct: 11.47 });
+  it('no deposits: the official figure, else nothing', () => {
+    expect(returnBadge('Study fund', [], 230000, today, o5)).toEqual({ kind: 'official', pct: 11.47, period: 'avg5' });
+    expect(returnBadge('Pension', [], 2000000, today, { pct: 10.8, period: 'ytd' })).toEqual({ kind: 'official', pct: 10.8, period: 'ytd' });
     expect(returnBadge('Stocks', [], 100000, today, null)).toBeNull();
+  });
+});
+
+describe('best official figure', () => {
+  it('the longest period every track has: 5 years, else 3, else since January', () => {
+    expect(officialBest([{ w: 1, o: { avg5: 7, avg3: 9, ytd: 5 } }])).toEqual({ pct: 7, period: 'avg5' });
+    expect(officialBest([{ w: 1, o: { avg5: null, avg3: 9, ytd: 5 } }])).toEqual({ pct: 9, period: 'avg3' });
+    expect(officialBest([{ w: 1, o: { avg5: null, avg3: null, ytd: 14.2 } }])).toEqual({ pct: 14.2, period: 'ytd' });
+  });
+  it('two tracks: a period both have, weighted by share', () => {
+    expect(officialBest([{ w: 0.6, o: { avg5: null, avg3: null, ytd: 10 } }, { w: 0.4, o: { avg5: null, avg3: 16, ytd: 5 } }])).toEqual({ pct: 8, period: 'ytd' });
+  });
+  it('no official data: nothing', () => {
+    expect(officialBest([{ w: 1, o: null }])).toBeNull();
+    expect(officialBest([])).toBeNull();
   });
 });

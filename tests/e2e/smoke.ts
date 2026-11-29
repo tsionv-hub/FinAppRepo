@@ -648,6 +648,8 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok(qw && qw.url.includes("'Holdings'!" + qcol + '8') && JSON.stringify((qw.body as { values: unknown[][] }).values) === '[[120]]', 'and the shares are added to the unvested quantity: ' + qw?.url);
   await page.mouse.click(5, 5);
   ok(!(await dlgOpen()), 'tapping outside closes the popup');
+  const penPill = await page.$eval('#hl .g[data-pf]:has(b:text-is("Pension 1")) .rp', (e) => e.className + ' ' + e.textContent).catch(() => 'none');
+  ok(/^rp (up|down)( strong)? off [+−]\d+\.\d% · (5y avg|3y avg|since Jan)$/.test(penPill), 'pension funds show their official figure as a pill: ' + penPill);
   await page.click('#hl .g:has-text("Pension 1")');
   ok((await txt('#dlgB')).includes('At pension age (67)'), 'pension fund popup shows the pension-age projection');
   const pb = await txt('#dlgB');

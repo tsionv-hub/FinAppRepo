@@ -6,7 +6,7 @@ import {
   buildParams, freeAt, freeCurve, freeMoney, goalOrder, monthAt, projectPension, resolveGoals, retirementYear,
   simulate, startFromDate, stepOf, taxOf, today, type FreeMoney, type Goal, type Params, type Scenario, type SimResult,
   type GoalResult, type Holding, type Loan, type Slot, type Snapshot, type StartMonth, type WhatIf, loanMonths, netReturn,
-  impliedReturn, returnBadge, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split,
+  impliedReturn, returnBadge, officialBest, type ReturnBadge, type PensionFund, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split,
 } from '../model';
 import { SheetsClient, SheetsError } from '../sheets/api';
 import { appendGoals, fromRows, loadSheet, MissingColumnError, saveDeposit, saveGrant, saveValue, saveReserve, saveRetirement, type LoadResult, type SheetData } from '../sheets/data';
@@ -639,7 +639,7 @@ export function tmView(): void {
   const pens = data.pension.map((fd, i) => {
     const bs = pensionBalances[i];
     const v = bs ? bs[Math.min(k, bs.length - 1)] : fd.balance;
-    return `<div class="g" data-pf="${i}"><div class="gh"><div><b>${esc(fd.name)}</b><div class="lbl">${esc(ty('Pension'))}${fd.owner ? ' · ' + esc(fd.owner) : ''}</div></div><div><div>${t('legPre')} ${f(v / infl)}</div></div></div></div>`;
+    return `<div class="g" data-pf="${i}"><div class="gh"><div><b>${esc(fd.name)}</b>${pensionPill(fd)}<div class="lbl">${esc(ty('Pension'))}${fd.owner ? ' · ' + esc(fd.owner) : ''}</div></div><div><div>${t('legPre')} ${f(v / infl)}</div></div></div></div>`;
   });
   $('hsT').textContent = t('hold') + ' (' + (rows.length + pens.length) + ')';
   $('hsK').textContent = k === 0 ? t('atToday') : dateAt(k, 'short');
@@ -1131,12 +1131,6 @@ function addGrant(h: Holding, target: Holding): Promise<void> {
 }
 
 
-/** The fund's official 5-year yearly average, weighted by track (null without official data). */
-function official5(h: Holding): number | null {
-  const v = (h.official ?? []).filter((x) => x.o?.avg5 != null);
-  const w = v.reduce((a, x) => a + x.w, 0);
-  return w ? v.reduce((a, x) => a + x.w * x.o!.avg5!, 0) / w : null;
-}
 
 /**
  * The return as a pill on its own line under the name, greener the higher, redder the lower:
@@ -1146,17 +1140,25 @@ function official5(h: Holding): number | null {
 function retPill(h: Holding): string {
   if (h.synthetic) return '';
   const ds = h.id && data?.deposits ? data.deposits.filter((d) => d.holdingId === h.id) : [];
-  const b = returnBadge(h.type, ds, h.info?.amount ?? 0, new Date(), official5(h));
+  return pillHtml(returnBadge(h.type, ds, h.info?.amount ?? 0, new Date(), officialBest(h.official ?? [])));
+}
+
+/** A pension fund's pill: its official figure (pension funds have no deposits in the sheet). */
+function pensionPill(fd: PensionFund): string {
+  return pillHtml(returnBadge('Pension', [], fd.balance, new Date(), officialBest(fd.official ?? [])));
+}
+
+function pillHtml(b: ReturnBadge | null): string {
   if (!b) return '';
   const p = b.pct;
   // Strength 0.15–1: full green at +15% or more, full red at −10% or less.
   const k = Math.min(1, Math.max(0.15, p >= 0 ? p / 15 : -p / 10));
-  const cls = (p >= 0 ? 'up' : 'down') + (k >= 0.55 ? ' strong' : '') + (b.kind === 'official5' ? ' off' : '');
+  const cls = (p >= 0 ? 'up' : 'down') + (k >= 0.55 ? ' strong' : '') + (b.kind === 'official' ? ' off' : '');
   const num = `${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}%`;
   const tail = b.kind === 'since'
     ? ` <span class="rps">${t('rpSince', { m: new Date(b.since + 'T00:00:00').toLocaleDateString(locale(), { month: 'short' }) })}</span>`
-    : b.kind === 'official5' ? ` <span class="rps">${t('rp5y')}</span>` : '';
-  const tip = t(b.kind === 'year' ? 'rpT' : b.kind === 'since' ? 'rpTs' : 'rpT5');
+    : b.kind === 'official' ? ` <span class="rps">${t(b.period === 'avg5' ? 'rp5y' : b.period === 'avg3' ? 'rp3y' : 'rpYtd')}</span>` : '';
+  const tip = b.kind === 'official' ? t('rpTo', { p: t(b.period === 'avg5' ? 'rpP5' : b.period === 'avg3' ? 'rpP3' : 'rpPy') }) : t(b.kind === 'year' ? 'rpT' : 'rpTs');
   return `<div class="rpl"><span class="rp ${cls}" data-rk="${b.kind}" style="--k:${k.toFixed(2)}" title="${esc(tip)}">${num}${tail}</span></div>`;
 }
 
