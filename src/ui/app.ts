@@ -11,6 +11,7 @@ import {
 import { SheetsClient, SheetsError } from '../sheets/api';
 import { appendGoals, fromRows, loadSheet, MissingColumnError, saveDeposit, saveGrant, saveValue, saveReserve, saveRetirement, type LoadResult, type SheetData } from '../sheets/data';
 import { exampleOfficialRecords, exampleRows } from '../example';
+import { initFeeCheck, renderFeeCheck } from './feecheck';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
 import { parseDelta, type DeltaProduct } from '../import/delta';
 import { draftOf, planGoals, saveGoalsReview, changedFields, type GoalDraft } from '../sheets/goals';
@@ -467,6 +468,7 @@ export function render(): void {
   goalsView(cache.r, cache.goals, td.liquidPostTax, w.reserve);
 
   overview(td.byType, d.holdings.filter((h) => included(h, p)));
+  renderFeeCheck(d.holdings, d.pension);
 }
 
 /** Pie colour per holding type: a fixed slot per type, so a type keeps its colour whatever else is there. */
@@ -723,7 +725,7 @@ function retView(goals: Goal[], r: SimResult, fm: FreeMoney): void {
 /** 🤔 on each panel: a short explanation. */
 const PANEL_HELP: Record<string, [Parameters<typeof t>[0], Parameters<typeof t>[0]]> = {
   today: ['todayT', 'hToday'], proj: ['proj', 'hProj'], goals: ['goals', 'hGoals'],
-  ret: ['erg', 'hRet'], loans: ['lnPanel', 'hLoans'], pen: ['pen', 'hPen'], hold: ['hold', 'hHold'], ass: ['assum', 'hAss'],
+  ret: ['erg', 'hRet'], loans: ['lnPanel', 'hLoans'], pen: ['pen', 'hPen'], hold: ['hold', 'hHold'], ass: ['assum', 'hAss'], fee: ['fcT', 'hFee'],
 };
 
 function panelHelp(key: string): void {
@@ -1479,6 +1481,7 @@ export function initApp(d: AppDeps): void {
   $('gb').addEventListener('click', addGoal);
   $('sv').addEventListener('click', saveGoals);
   $('grv').addEventListener('click', () => goalsReview());
+  initFeeCheck();
   $('rb').addEventListener('click', saveRes);
   $('rb2').addEventListener('click', saveRet);
   $('reload').addEventListener('click', load);

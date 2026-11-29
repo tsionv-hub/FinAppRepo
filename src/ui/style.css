@@ -396,4 +396,31 @@ dialog#dlg.tall { max-height: 92vh; }
 .rp.off, .rp.off.strong { color: rgb(var(--rp-up)); }
 .rp.off.down, .rp.off.down.strong { color: rgb(var(--rp-down)); }
 .rp .rps { font-weight: 500; opacity: .85; }
+/* Fees vs return panel (v1.34) */
+.fclede { margin: 0 0 10px; }
+.fcsides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fcside { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; border: 1.5px solid var(--ln); min-width: 0; }
+.fcside.a { border-color: color-mix(in srgb, var(--c1) 55%, var(--ln)); }
+.fcside.b { border-color: color-mix(in srgb, var(--c2) 55%, var(--ln)); }
+.fcside > label { font-weight: 600; color: var(--tx); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.fcside select { width: 100%; }
+.fcside .row { gap: 8px; }
+.fcside b { font-variant-numeric: tabular-nums; }
+.fcmoney { margin-top: 10px; }
+.fcverdict { font-weight: 600; font-size: 16px; margin: 14px 0 6px; text-wrap: balance; }
+.fcrule { font-size: 13.5px; background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+.fctiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fctiles b { overflow-wrap: anywhere; }
+.fcchart svg { display: block; width: 100%; height: auto; }
+.fcchart svg text { font-size: 10.5px; fill: var(--mu); }
+.fcchart svg text.fcStrong { fill: var(--tx); font-weight: 600; }
+#fcC1 { position: relative; }
+.fcwrap { position: relative; }
+.fctip { position: absolute; top: 6px; width: max-content; max-width: 100%; pointer-events: none; background: var(--card); border: 1px solid var(--ln); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.fctip b { font-variant-numeric: tabular-nums; }
+.fctw { overflow-x: auto; }
+.fctbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fctbl th, .fctbl td { text-align: end; padding: 5px 6px; border-bottom: 1px solid var(--ln); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fctbl th:first-child, .fctbl td:first-child { text-align: start; }
+@media (max-width: 420px) { .fcsides { grid-template-columns: 1fr; } .fctiles { grid-template-columns: 1fr 1fr; } }
 
