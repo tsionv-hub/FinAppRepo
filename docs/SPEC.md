@@ -316,3 +316,15 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 
 **v1.31.1 (Handover as a file):** About → 🤝 Handover no longer links to GitHub. HANDOVER.md is built into the app (so it works offline and off GitHub Pages) and opens a window with **📋 Copy text**, **📤 Share file** (the phone's share sheet, where the device can share files) and **⬇️ Download HANDOVER.md**, to give to an AI assistant. On GitHub Pages the given text starts with the original repository and app address (`handoverText`), since the file itself only says "this repository".
 
+**v1.32 (Return pill sources):** the pill under a holding's name now comes from the best source available (`returnBadge`, src/model/deposits.ts):
+- **Cash** holdings (any currency): no pill.
+- **Your deposits**, once the first is a year old: your yearly return (money-weighted), filled pill, as before. **Under a year**: the plain return since the first deposit, labelled "since <month>" (a few months annualized is misleading).
+- **No deposits**: the fund's **official 5-year yearly average** (Gemel-Net / Bituach-Net, weighted by track), as an outlined pill labelled "5y avg".
+- Otherwise no pill. Each kind has its own tooltip.
+
+**v1.33 (Pill: pension funds, newer tracks):**
+- Pension funds in the Holdings panel now have the pill too, from their official Pensia-Net figure (they have no deposits).
+- The official figure falls back by period (`officialBest`): the 5-year yearly average, else the 3-year, else the return since January, so funds on new tracks still get a figure. For a fund split between tracks, the longest period every track has, weighted by share (if none covers all, the period covering the most weight). The pill says which: "5y avg", "3y avg" or "since Jan", and its tooltip says why a shorter period is shown.
+
+**v1.34 (Fees vs return panel):** a new panel, ⚖️ **Fees vs return**, in "Your money & goals" after Loans (`src/ui/feecheck.ts`, maths in `src/model/feecheck.ts`). Pick A and B from your holdings and pension funds (cash left out) or "My own numbers"; a pick fills in its return before fees (the figure the projection uses), its management fee (accumulation fee for a pension fund) and, for A (or B when A is your own), the amount. Every number can then be changed; the pick stays selected. It starts with the cheapest holding as A and the priciest as B. Shown: net returns, the verdict, the break-even return (A's return plus B's extra fee), both end values and the difference, a growth chart with the gap shaded (hover for any year), a break-even map with your point, and the cost of +0.1% to +1% a year in fees after 10, 20 and 30 years. Monthly compounding with deposits at each month's end. Tax and a pension fund's fee on deposits are not included. Nothing is saved or written to the sheet.
+

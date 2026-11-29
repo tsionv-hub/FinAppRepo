@@ -6,11 +6,12 @@ import {
   buildParams, freeAt, freeCurve, freeMoney, goalOrder, monthAt, projectPension, resolveGoals, retirementYear,
   simulate, startFromDate, stepOf, taxOf, today, type FreeMoney, type Goal, type Params, type Scenario, type SimResult,
   type GoalResult, type Holding, type Loan, type Slot, type Snapshot, type StartMonth, type WhatIf, loanMonths, netReturn,
-  impliedReturn, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split,
+  impliedReturn, returnBadge, officialBest, type ReturnBadge, type PensionFund, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split,
 } from '../model';
 import { SheetsClient, SheetsError } from '../sheets/api';
 import { appendGoals, fromRows, loadSheet, MissingColumnError, saveDeposit, saveGrant, saveValue, saveReserve, saveRetirement, type LoadResult, type SheetData } from '../sheets/data';
 import { exampleOfficialRecords, exampleRows } from '../example';
+import { initFeeCheck, renderFeeCheck } from './feecheck';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
 import { parseDelta, type DeltaProduct } from '../import/delta';
 import { draftOf, planGoals, saveGoalsReview, changedFields, type GoalDraft } from '../sheets/goals';
@@ -467,6 +468,7 @@ export function render(): void {
   goalsView(cache.r, cache.goals, td.liquidPostTax, w.reserve);
 
   overview(td.byType, d.holdings.filter((h) => included(h, p)));
+  renderFeeCheck(d.holdings, d.pension);
 }
 
 /** Pie colour per holding type: a fixed slot per type, so a type keeps its colour whatever else is there. */
@@ -639,7 +641,7 @@ export function tmView(): void {
   const pens = data.pension.map((fd, i) => {
     const bs = pensionBalances[i];
     const v = bs ? bs[Math.min(k, bs.length - 1)] : fd.balance;
-    return `<div class="g" data-pf="${i}"><div class="gh"><div><b>${esc(fd.name)}</b><div class="lbl">${esc(ty('Pension'))}${fd.owner ? ' · ' + esc(fd.owner) : ''}</div></div><div><div>${t('legPre')} ${f(v / infl)}</div></div></div></div>`;
+    return `<div class="g" data-pf="${i}"><div class="gh"><div><b>${esc(fd.name)}</b>${pensionPill(fd)}<div class="lbl">${esc(ty('Pension'))}${fd.owner ? ' · ' + esc(fd.owner) : ''}</div></div><div><div>${t('legPre')} ${f(v / infl)}</div></div></div></div>`;
   });
   $('hsT').textContent = t('hold') + ' (' + (rows.length + pens.length) + ')';
   $('hsK').textContent = k === 0 ? t('atToday') : dateAt(k, 'short');
@@ -723,7 +725,7 @@ function retView(goals: Goal[], r: SimResult, fm: FreeMoney): void {
 /** 🤔 on each panel: a short explanation. */
 const PANEL_HELP: Record<string, [Parameters<typeof t>[0], Parameters<typeof t>[0]]> = {
   today: ['todayT', 'hToday'], proj: ['proj', 'hProj'], goals: ['goals', 'hGoals'],
-  ret: ['erg', 'hRet'], loans: ['lnPanel', 'hLoans'], pen: ['pen', 'hPen'], hold: ['hold', 'hHold'], ass: ['assum', 'hAss'],
+  ret: ['erg', 'hRet'], loans: ['lnPanel', 'hLoans'], pen: ['pen', 'hPen'], hold: ['hold', 'hHold'], ass: ['assum', 'hAss'], fee: ['fcT', 'hFee'],
 };
 
 function panelHelp(key: string): void {
@@ -1130,25 +1132,36 @@ function addGrant(h: Holding, target: Holding): Promise<void> {
   return popupSave(h, 'grS', 'grM', (c) => saveGrant(c, data!, target, { date, shares, notes: inp('grO').value.trim() }), t('grSaved'));
 }
 
+
+
 /**
- * The holding's own yearly return so far, from its deposits (each counted from its
- * own date, money-weighted like XIRR) and today's value. Null without deposits.
+ * The return as a pill on its own line under the name, greener the higher, redder the lower:
+ * your own return from your deposits (per year, or since buying when under a year), else the
+ * official 5-year average; none for cash.
  */
-function ownReturn(h: Holding): number | null {
-  if (!h.id || !h.info || !data?.deposits) return null;
-  const ds = data.deposits.filter((d) => d.holdingId === h.id);
-  return ds.length ? impliedReturn(ds, h.info.amount, new Date()) : null;
+function retPill(h: Holding): string {
+  if (h.synthetic) return '';
+  const ds = h.id && data?.deposits ? data.deposits.filter((d) => d.holdingId === h.id) : [];
+  return pillHtml(returnBadge(h.type, ds, h.info?.amount ?? 0, new Date(), officialBest(h.official ?? [])));
 }
 
-/** The return as a pill on its own line under the name, greener the higher, redder the lower. */
-function retPill(h: Holding): string {
-  const r = ownReturn(h);
-  if (r == null) return '';
-  const p = r * 100;
-  // Strength 0.15–1: full green at +15%/year or more, full red at −10% or less.
+/** A pension fund's pill: its official figure (pension funds have no deposits in the sheet). */
+function pensionPill(fd: PensionFund): string {
+  return pillHtml(returnBadge('Pension', [], fd.balance, new Date(), officialBest(fd.official ?? [])));
+}
+
+function pillHtml(b: ReturnBadge | null): string {
+  if (!b) return '';
+  const p = b.pct;
+  // Strength 0.15–1: full green at +15% or more, full red at −10% or less.
   const k = Math.min(1, Math.max(0.15, p >= 0 ? p / 15 : -p / 10));
-  const cls = (p >= 0 ? 'up' : 'down') + (k >= 0.55 ? ' strong' : '');
-  return `<div class="rpl"><span class="rp ${cls}" style="--k:${k.toFixed(2)}" title="${esc(t('rpT'))}">${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}%</span></div>`;
+  const cls = (p >= 0 ? 'up' : 'down') + (k >= 0.55 ? ' strong' : '') + (b.kind === 'official' ? ' off' : '');
+  const num = `${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}%`;
+  const tail = b.kind === 'since'
+    ? ` <span class="rps">${t('rpSince', { m: new Date(b.since + 'T00:00:00').toLocaleDateString(locale(), { month: 'short' }) })}</span>`
+    : b.kind === 'official' ? ` <span class="rps">${t(b.period === 'avg5' ? 'rp5y' : b.period === 'avg3' ? 'rp3y' : 'rpYtd')}</span>` : '';
+  const tip = b.kind === 'official' ? t('rpTo', { p: t(b.period === 'avg5' ? 'rpP5' : b.period === 'avg3' ? 'rpP3' : 'rpPy') }) : t(b.kind === 'year' ? 'rpT' : 'rpTs');
+  return `<div class="rpl"><span class="rp ${cls}" data-rk="${b.kind}" style="--k:${k.toFixed(2)}" title="${esc(tip)}">${num}${tail}</span></div>`;
 }
 
 const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1468,6 +1481,7 @@ export function initApp(d: AppDeps): void {
   $('gb').addEventListener('click', addGoal);
   $('sv').addEventListener('click', saveGoals);
   $('grv').addEventListener('click', () => goalsReview());
+  initFeeCheck();
   $('rb').addEventListener('click', saveRes);
   $('rb2').addEventListener('click', saveRet);
   $('reload').addEventListener('click', load);

@@ -171,7 +171,8 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok((await page.locator('#hl details.hgd').count()) === 6, 'example shows all six holding groups');
   const pill = (name: string) => page.$eval(`#hl .g:has(b:text-is("${name}")) .rp`, (e) => e.className + ' ' + e.textContent).catch(() => 'none');
   ok(/^rp up( strong)? \+\d+\.\d%$/.test(await pill('Investment fund ...4821')) && /^rp down( strong)? −\d+\.\d%$/.test(await pill('Old foreign account')), 'holding titles show their own yearly return: green when up, red when down: ' + (await pill('Investment fund ...4821')) + ' / ' + (await pill('Old foreign account')));
-  ok((await pill('Study fund (Alex)')) === 'none', 'no return shown without deposits');
+  ok(/^rp up( strong)? off \+\d+\.\d% · 5y avg$/.test(await pill('Study fund (Alex)')), 'without deposits, the official 5-year average shows instead, outlined and labelled: ' + (await pill('Study fund (Alex)')));
+  ok((await pill('Checking and deposits')) === 'none', 'cash has no return pill');
   ok((await page.locator('#bk .ov svg path').count()) === (await page.locator('#bk .bk').count()) && (await page.locator('#bk .bk').count()) >= 3 && (await page.locator('#ex .exr').count()) === 2, 'holdings overview: a donut slice per type in the list, and stock and foreign exposure: ' + (await txt('#ex .exk')));
   await page.locator('#pHold').screenshot({ path: OUT + '/example-holdings.png' });
   await page.screenshot({ path: OUT + '/example.png', fullPage: true });
@@ -317,7 +318,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
 
   // 2d. New layout: groups, jump bar, early retirement panel, 🤔 on every panel.
   ok((await page.locator('.grp').allTextContents()).join('|') === 'Quick look|Your money & goals|Retirement & pension|Settings', 'sections: Quick look, Your money & goals, Retirement & pension, Settings');
-  ok((await page.$$eval('#app details.card', (ds) => ds.map((d) => d.id).join())) === 'pToday,pProj,pHold,pGoals,lnCard,pRet,pPen,pAss', 'panel order: today, projection, holdings, goals, loans, retirement, pension, assumptions');
+  ok((await page.$$eval('#app details.card', (ds) => ds.map((d) => d.id).join())) === 'pToday,pProj,pHold,pGoals,lnCard,pFee,pRet,pPen,pAss', 'panel order: today, projection, holdings, goals, loans, fees vs return, retirement, pension, assumptions');
   ok(await page.evaluate(() => !!document.querySelector('#pHold #bk .bk') && document.querySelector('#pHold #bk')!.compareDocumentPosition(document.querySelector('#pHold #hl')!) === Node.DOCUMENT_POSITION_FOLLOWING), 'Holdings shows money by type above the account list');
   ok(!(await txt('.hint')).includes('💡'), 'no light bulb in the tip line');
   await page.evaluate(() => { document.querySelectorAll('details.card').forEach((d) => ((d as HTMLDetailsElement).open = false)); window.scrollTo(0, 0); });
@@ -334,7 +335,17 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok(/Age 55.*On track/.test(await txt('#retK')), 'the closed retirement panel shows age and status in its header: ' + (await txt('#retK')));
   await page.locator('#pRet').screenshot({ path: OUT + '/panel-retirement.png' });
   const keys = await page.$$eval('.hq[data-help]', (bs) => bs.map((b) => (b as HTMLElement).dataset.help!));
-  ok(keys.length === 8, 'every panel has a 🤔 button (' + keys.length + ')');
+  ok(keys.length === 9, 'every panel has a 🤔 button (' + keys.length + ')');
+  // Fees vs return: starts from the cheapest and priciest holdings, then any number can change.
+  await page.evaluate(() => ((document.getElementById('pFee') as HTMLDetailsElement).open = true));
+  const fcOpts = await page.$$eval('#fcA option', (e) => e.map((x) => x.textContent));
+  ok(fcOpts.length >= 3 && fcOpts.at(-1) === 'My own numbers' && !fcOpts.some((o) => /Checking/.test(o!)), 'Fees vs return lists the holdings and pension funds (not cash): ' + fcOpts.join(' | '));
+  ok((await page.inputValue('#fcFA')) !== '' && parseFloat(await page.inputValue('#fcFA')) <= parseFloat(await page.inputValue('#fcFB')) && Number(await page.inputValue('#fcAmt')) > 0, 'it starts with the cheapest holding as A and the priciest as B, with A’s amount');
+  await page.fill('#fcRA', '8'); await page.fill('#fcFA', '0.2'); await page.fill('#fcRB', '8.5'); await page.fill('#fcFB', '1'); await page.fill('#fcAmt', '100000'); await page.fill('#fcDep', '0'); await page.fill('#fcYrs', '20');
+  ok((await txt('#fcRule')).includes('more than 8.8% a year before fees') && (await txt('#fcVerdict')).startsWith('B isn’t worth it') && (await page.locator('#fcC1 svg path').count()) >= 3 && (await page.locator('#fcC2 svg circle').count()) === 1 && (await page.locator('#fcTbl tbody tr').count()) === 5, 'editing the numbers gives the break-even, the verdict, both charts and the cost table: ' + (await txt('#fcVerdict')));
+  ok((await page.$eval('#fcA', (e) => (e as HTMLSelectElement).value)) !== 'custom', 'the picked holding stays selected while its numbers are edited');
+  await page.locator('#pFee').screenshot({ path: OUT + '/fee-check.png' });
+  await page.evaluate(() => ((document.getElementById('pFee') as HTMLDetailsElement).open = false));
   for (const key of keys) {
     const before = await page.$eval(`.hq[data-help=${key}]`, (b) => (b.closest('details') as HTMLDetailsElement).open);
     await page.click(`.hq[data-help=${key}]`);
@@ -647,6 +658,8 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok(qw && qw.url.includes("'Holdings'!" + qcol + '8') && JSON.stringify((qw.body as { values: unknown[][] }).values) === '[[120]]', 'and the shares are added to the unvested quantity: ' + qw?.url);
   await page.mouse.click(5, 5);
   ok(!(await dlgOpen()), 'tapping outside closes the popup');
+  const penPill = await page.$eval('#hl .g[data-pf]:has(b:text-is("Pension 1")) .rp', (e) => e.className + ' ' + e.textContent).catch(() => 'none');
+  ok(/^rp (up|down)( strong)? off [+−]\d+\.\d% · (5y avg|3y avg|since Jan)$/.test(penPill), 'pension funds show their official figure as a pill: ' + penPill);
   await page.click('#hl .g:has-text("Pension 1")');
   ok((await txt('#dlgB')).includes('At pension age (67)'), 'pension fund popup shows the pension-age projection');
   const pb = await txt('#dlgB');
