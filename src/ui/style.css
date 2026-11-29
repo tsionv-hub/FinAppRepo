@@ -390,3 +390,10 @@ dialog#dlg.tall { max-height: 92vh; }
 .abback { margin-top: 14px; width: 100%; }
 .hobtns { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .hobtns button { width: 100%; padding: 10px; }
+/* Return pill sources (v1.32): official 5-year averages are outlined, not filled, so they don't read as your own result. */
+.rp.off { background: transparent; border: 1.5px solid rgba(var(--rp-up), .7); }
+.rp.off.down { border-color: rgba(var(--rp-down), .7); }
+.rp.off, .rp.off.strong { color: rgb(var(--rp-up)); }
+.rp.off.down, .rp.off.down.strong { color: rgb(var(--rp-down)); }
+.rp .rps { font-weight: 500; opacity: .85; }
+

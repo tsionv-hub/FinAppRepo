@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupOf, shortName, impliedReturn, nextDepositId, nextId, parseDate, parseDeposits, parseGrants, parseHoldings, type Holding } from '../src/model';
+import { groupOf, shortName, impliedReturn, returnBadge, nextDepositId, nextId, parseDate, parseDeposits, parseGrants, parseHoldings, type Holding } from '../src/model';
 import { depositedAfter, grantRow } from '../src/sheets/data';
 
 describe('deposits', () => {
@@ -99,5 +99,25 @@ describe('short names for charts', () => {
     expect(shortName(h({ short: 'My fund', vendor: 'Migdal', name: 'SP.MG...1234' }))).toBe('My fund');
     expect(shortName(h({ vendor: 'Migdal', name: 'SP.MG...1234' }))).toBe('SP.MG...1234');
     expect(shortName(h({ vendor: 'הפניקס', name: 'קרן 98765' }))).toBe('קרן 98765');
+  });
+});
+
+describe('return pill source', () => {
+  const today = new Date('2026-11-29T00:00:00Z');
+  it('shows nothing for cash, whatever its deposits', () => {
+    expect(returnBadge('Cash', [{ date: '2026-09-10', amount: 7800 }], 7531, today, null)).toBeNull();
+    expect(returnBadge('Cash', [], 1000, today, 5)).toBeNull();
+  });
+  it('a year or more of deposits: the yearly return', () => {
+    const b = returnBadge('Brokerage', [{ date: '2024-11-29', amount: 100 }], 121, today, 9);
+    expect(b?.kind).toBe('year');
+    expect(b!.pct).toBeCloseTo(10, 0);
+  });
+  it('under a year: the plain return since the first deposit, not annualized', () => {
+    expect(returnBadge('Brokerage', [{ date: '2026-09-10', amount: 39585.88 }], 41168, today, 12)).toEqual({ kind: 'since', pct: expect.closeTo(4.0, 1), since: '2026-09-10' });
+  });
+  it('no deposits: the official 5-year average, else nothing', () => {
+    expect(returnBadge('Study fund', [], 230000, today, 11.47)).toEqual({ kind: 'official5', pct: 11.47 });
+    expect(returnBadge('Stocks', [], 100000, today, null)).toBeNull();
   });
 });

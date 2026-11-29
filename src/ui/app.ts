@@ -6,7 +6,7 @@ import {
   buildParams, freeAt, freeCurve, freeMoney, goalOrder, monthAt, projectPension, resolveGoals, retirementYear,
   simulate, startFromDate, stepOf, taxOf, today, type FreeMoney, type Goal, type Params, type Scenario, type SimResult,
   type GoalResult, type Holding, type Loan, type Slot, type Snapshot, type StartMonth, type WhatIf, loanMonths, netReturn,
-  impliedReturn, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split,
+  impliedReturn, returnBadge, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split,
 } from '../model';
 import { SheetsClient, SheetsError } from '../sheets/api';
 import { appendGoals, fromRows, loadSheet, MissingColumnError, saveDeposit, saveGrant, saveValue, saveReserve, saveRetirement, type LoadResult, type SheetData } from '../sheets/data';
@@ -1130,25 +1130,34 @@ function addGrant(h: Holding, target: Holding): Promise<void> {
   return popupSave(h, 'grS', 'grM', (c) => saveGrant(c, data!, target, { date, shares, notes: inp('grO').value.trim() }), t('grSaved'));
 }
 
-/**
- * The holding's own yearly return so far, from its deposits (each counted from its
- * own date, money-weighted like XIRR) and today's value. Null without deposits.
- */
-function ownReturn(h: Holding): number | null {
-  if (!h.id || !h.info || !data?.deposits) return null;
-  const ds = data.deposits.filter((d) => d.holdingId === h.id);
-  return ds.length ? impliedReturn(ds, h.info.amount, new Date()) : null;
+
+/** The fund's official 5-year yearly average, weighted by track (null without official data). */
+function official5(h: Holding): number | null {
+  const v = (h.official ?? []).filter((x) => x.o?.avg5 != null);
+  const w = v.reduce((a, x) => a + x.w, 0);
+  return w ? v.reduce((a, x) => a + x.w * x.o!.avg5!, 0) / w : null;
 }
 
-/** The return as a pill on its own line under the name, greener the higher, redder the lower. */
+/**
+ * The return as a pill on its own line under the name, greener the higher, redder the lower:
+ * your own return from your deposits (per year, or since buying when under a year), else the
+ * official 5-year average; none for cash.
+ */
 function retPill(h: Holding): string {
-  const r = ownReturn(h);
-  if (r == null) return '';
-  const p = r * 100;
-  // Strength 0.15–1: full green at +15%/year or more, full red at −10% or less.
+  if (h.synthetic) return '';
+  const ds = h.id && data?.deposits ? data.deposits.filter((d) => d.holdingId === h.id) : [];
+  const b = returnBadge(h.type, ds, h.info?.amount ?? 0, new Date(), official5(h));
+  if (!b) return '';
+  const p = b.pct;
+  // Strength 0.15–1: full green at +15% or more, full red at −10% or less.
   const k = Math.min(1, Math.max(0.15, p >= 0 ? p / 15 : -p / 10));
-  const cls = (p >= 0 ? 'up' : 'down') + (k >= 0.55 ? ' strong' : '');
-  return `<div class="rpl"><span class="rp ${cls}" style="--k:${k.toFixed(2)}" title="${esc(t('rpT'))}">${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}%</span></div>`;
+  const cls = (p >= 0 ? 'up' : 'down') + (k >= 0.55 ? ' strong' : '') + (b.kind === 'official5' ? ' off' : '');
+  const num = `${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}%`;
+  const tail = b.kind === 'since'
+    ? ` <span class="rps">${t('rpSince', { m: new Date(b.since + 'T00:00:00').toLocaleDateString(locale(), { month: 'short' }) })}</span>`
+    : b.kind === 'official5' ? ` <span class="rps">${t('rp5y')}</span>` : '';
+  const tip = t(b.kind === 'year' ? 'rpT' : b.kind === 'since' ? 'rpTs' : 'rpT5');
+  return `<div class="rpl"><span class="rp ${cls}" data-rk="${b.kind}" style="--k:${k.toFixed(2)}" title="${esc(tip)}">${num}${tail}</span></div>`;
 }
 
 const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

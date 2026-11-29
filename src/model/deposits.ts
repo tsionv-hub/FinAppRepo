@@ -78,6 +78,42 @@ export function impliedReturn(deposits: { date: string; amount: number }[], valu
   return (lo + hi) / 2;
 }
 
+/** What a holding's return pill shows (v1.32). */
+export type ReturnBadge =
+  | { kind: 'year'; pct: number }
+  | { kind: 'since'; pct: number; since: string }
+  | { kind: 'official5'; pct: number };
+
+/**
+ * The return to show for a holding, best source first:
+ * - cash: none (it isn't an investment);
+ * - your own deposits: per year once the first one is a year old; before that, the plain
+ *   return since then (a few months annualized would look far too big or too small);
+ * - otherwise the fund's official 5-year yearly average (Gemel-Net / Bituach-Net), when known;
+ * - otherwise none.
+ */
+export function returnBadge(
+  type: string,
+  deposits: { date: string; amount: number }[],
+  value: number,
+  today: Date,
+  official5: number | null,
+): ReturnBadge | null {
+  if (type === 'Cash') return null;
+  if (deposits.length && value > 0) {
+    const first = deposits.reduce((a, d) => (d.date < a ? d.date : a), deposits[0].date);
+    const span = years(first, today);
+    if (span >= 1) {
+      const r = impliedReturn(deposits, value, today);
+      if (r != null) return { kind: 'year', pct: r * 100 };
+    } else if (span >= 7 / 365.25) {
+      const paid = deposits.reduce((a, d) => a + d.amount, 0);
+      if (paid > 0) return { kind: 'since', pct: (value / paid - 1) * 100, since: first };
+    }
+  }
+  return official5 != null ? { kind: 'official5', pct: official5 } : null;
+}
+
 /** Next free "D<n>" id. */
 export function nextDepositId(existing: string[]): string {
   return nextId('D', existing);

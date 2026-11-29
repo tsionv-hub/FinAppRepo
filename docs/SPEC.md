@@ -316,3 +316,9 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 
 **v1.31.1 (Handover as a file):** About → 🤝 Handover no longer links to GitHub. HANDOVER.md is built into the app (so it works offline and off GitHub Pages) and opens a window with **📋 Copy text**, **📤 Share file** (the phone's share sheet, where the device can share files) and **⬇️ Download HANDOVER.md**, to give to an AI assistant. On GitHub Pages the given text starts with the original repository and app address (`handoverText`), since the file itself only says "this repository".
 
+**v1.32 (Return pill sources):** the pill under a holding's name now comes from the best source available (`returnBadge`, src/model/deposits.ts):
+- **Cash** holdings (any currency): no pill.
+- **Your deposits**, once the first is a year old: your yearly return (money-weighted), filled pill, as before. **Under a year**: the plain return since the first deposit, labelled "since <month>" (a few months annualized is misleading).
+- **No deposits**: the fund's **official 5-year yearly average** (Gemel-Net / Bituach-Net, weighted by track), as an outlined pill labelled "5y avg".
+- Otherwise no pill. Each kind has its own tooltip.
+

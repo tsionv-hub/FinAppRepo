@@ -171,7 +171,8 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok((await page.locator('#hl details.hgd').count()) === 6, 'example shows all six holding groups');
   const pill = (name: string) => page.$eval(`#hl .g:has(b:text-is("${name}")) .rp`, (e) => e.className + ' ' + e.textContent).catch(() => 'none');
   ok(/^rp up( strong)? \+\d+\.\d%$/.test(await pill('Investment fund ...4821')) && /^rp down( strong)? −\d+\.\d%$/.test(await pill('Old foreign account')), 'holding titles show their own yearly return: green when up, red when down: ' + (await pill('Investment fund ...4821')) + ' / ' + (await pill('Old foreign account')));
-  ok((await pill('Study fund (Alex)')) === 'none', 'no return shown without deposits');
+  ok(/^rp up( strong)? off \+\d+\.\d% · 5y avg$/.test(await pill('Study fund (Alex)')), 'without deposits, the official 5-year average shows instead, outlined and labelled: ' + (await pill('Study fund (Alex)')));
+  ok((await pill('Checking and deposits')) === 'none', 'cash has no return pill');
   ok((await page.locator('#bk .ov svg path').count()) === (await page.locator('#bk .bk').count()) && (await page.locator('#bk .bk').count()) >= 3 && (await page.locator('#ex .exr').count()) === 2, 'holdings overview: a donut slice per type in the list, and stock and foreign exposure: ' + (await txt('#ex .exk')));
   await page.locator('#pHold').screenshot({ path: OUT + '/example-holdings.png' });
   await page.screenshot({ path: OUT + '/example.png', fullPage: true });
