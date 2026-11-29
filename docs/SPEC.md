@@ -322,3 +322,7 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - **No deposits**: the fund's **official 5-year yearly average** (Gemel-Net / Bituach-Net, weighted by track), as an outlined pill labelled "5y avg".
 - Otherwise no pill. Each kind has its own tooltip.
 
+**v1.33 (Pill: pension funds, newer tracks):**
+- Pension funds in the Holdings panel now have the pill too, from their official Pensia-Net figure (they have no deposits).
+- The official figure falls back by period (`officialBest`): the 5-year yearly average, else the 3-year, else the return since January, so funds on new tracks still get a figure. For a fund split between tracks, the longest period every track has, weighted by share (if none covers all, the period covering the most weight). The pill says which: "5y avg", "3y avg" or "since Jan", and its tooltip says why a shorter period is shown.
+
