@@ -6,13 +6,14 @@ import {
   buildParams, freeAt, freeCurve, freeMoney, goalOrder, monthAt, projectPension, resolveGoals, retirementYear,
   simulate, startFromDate, stepOf, taxOf, today, type FreeMoney, type Goal, type Params, type Scenario, type SimResult,
   type GoalResult, type Holding, type Loan, type Slot, type Snapshot, type StartMonth, type WhatIf, loanMonths, netReturn,
-  impliedReturn, returnBadge, officialBest, type ReturnBadge, type PensionFund, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split, DEFAULT_FUND_RET,
+  impliedReturn, returnBadge, officialBest, type ReturnBadge, type PensionFund, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split, DEFAULT_FUND_RET, goalStep,
 } from '../model';
 import { SheetsClient, SheetsError } from '../sheets/api';
 import { appendGoals, fromRows, loadSheet, MissingColumnError, saveDeposit, saveGrant, saveValue, saveReserve, saveRetirement, type LoadResult, type SheetData } from '../sheets/data';
-import { exampleOfficialRecords, exampleRows } from '../example';
+import { exampleOfficialRecords, examplePeerRecords, exampleRows } from '../example';
 import { initFeeCheck, renderFeeCheck } from './feecheck';
 import { initTools, renderTools } from './tools';
+import { fetchPeers, peersFrom } from '../official/peers';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
 import { parseDelta, type DeltaProduct } from '../import/delta';
 import { draftOf, planGoals, saveGoalsReview, changedFields, type GoalDraft } from '../sheets/goals';
@@ -470,7 +471,10 @@ export function render(): void {
 
   overview(td.byType, d.holdings.filter((h) => included(h, p)));
   renderFeeCheck(d.holdings, d.pension);
-  renderTools({ holdings: d.holdings, pension: d.pension, factor: p.returnFactor, scenario: $<HTMLSelectElement>('sc').selectedOptions[0]?.textContent ?? '', inflation: p.inflationOn ? p.inflationRate : null, snaps: cache.snaps, pensionBal: pensionBalances });
+  renderTools({ holdings: d.holdings, pension: d.pension, factor: p.returnFactor, scenario: $<HTMLSelectElement>('sc').selectedOptions[0]?.textContent ?? '', inflation: p.inflationOn ? p.inflationRate : null, snaps: cache.snaps, pensionBal: pensionBalances,
+    cgTax: p.cgTax, incomeTax: p.incomeTax,
+    goals: cache.goals.filter((g) => !g.series).map((g) => ({ name: goalName(g.name, g.nameHe), months: goalStep(start, g) })).filter((g) => g.months > 0),
+    peers: (db, period) => (deps.demo() ? Promise.resolve(peersFrom(db, examplePeerRecords(db, period))) : fetchPeers(db, period)) });
 }
 
 /** Pie colour per holding type: a fixed slot per type, so a type keeps its colour whatever else is there. */
@@ -727,7 +731,7 @@ function retView(goals: Goal[], r: SimResult, fm: FreeMoney): void {
 /** 🤔 on each panel: a short explanation. */
 const PANEL_HELP: Record<string, [Parameters<typeof t>[0], Parameters<typeof t>[0]]> = {
   today: ['todayT', 'hToday'], proj: ['proj', 'hProj'], goals: ['goals', 'hGoals'],
-  ret: ['erg', 'hRet'], loans: ['lnPanel', 'hLoans'], pen: ['pen', 'hPen'], hold: ['hold', 'hHold'], ass: ['assum', 'hAss'], fee: ['fcT', 'hFee'], tproj: ['tpT', 'hTproj'], tfees: ['tfT', 'hTfees'],
+  ret: ['erg', 'hRet'], loans: ['lnPanel', 'hLoans'], pen: ['pen', 'hPen'], hold: ['hold', 'hHold'], ass: ['assum', 'hAss'], fee: ['fcT', 'hFee'], tproj: ['tpT', 'hTproj'], tfees: ['tfT', 'hTfees'], tfind: ['tkT', 'hTfind'], tplace: ['tnT', 'hTplace'],
 };
 
 function panelHelp(key: string): void {

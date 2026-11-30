@@ -7,3 +7,4 @@ export * from './params';
 export * from './deposits';
 export * from './exposure';
 export * from './kind';
+export * from './newmoney';

@@ -1,8 +1,11 @@
 // Supporting tools window (SPEC v1.37): a full-screen window opened from the 🧰 button at the end of
 // the main screen. Each tool is a panel in it; new tools go here, not on the main screen.
-// Tools: ⚖️ Fees vs return (src/ui/feecheck.ts), 📈 Holdings side by side, 🏷️ Fees per holding.
+// Tools: ⚖️ Fees vs return (src/ui/feecheck.ts), 📈 Holdings side by side, 🏷️ Fees per holding,
+// 🔍 Better track finder (v1.41), ➕ Where to put new money (v1.41).
 
-import { kindsOf, netReturn, shortName, type Holding, type PensionFund, type TrackKind } from '../model';
+import { kindsOf, netReturn, placeMoney, shortName, type Holding, type PensionFund, type TrackKind } from '../model';
+import { standing, type Peer, type Standing } from '../official/peers';
+import type { Db } from '../official/gov';
 import { t } from './i18n';
 import { bestSource, costTotal, type BestSrc } from '../official/gov';
 const BS = { official: 'bsOfficial', mixed: 'bsMixed', estimate: 'bsEstimate', default: 'bsDefault' } as const;
@@ -26,6 +29,13 @@ interface Ctx {
   snaps?: { S: { b: number; h: Holding }[] }[];
   /** Each pension fund's projected balance, month by month (nominal). */
   pensionBal?: number[][];
+  /** Capital gains and income tax rates (fractions). */
+  cgTax?: number;
+  incomeTax?: number;
+  /** Goals ahead: display name and months from now. */
+  goals?: { name: string; months: number }[];
+  /** Every official track of one database for one month (live data, or made-up ones in example mode). */
+  peers?: (db: Db, period: number) => Promise<Peer[]>;
 }
 let ctx: Ctx | null = null;
 
@@ -38,6 +48,8 @@ export function renderTools(c: Ctx): void {
 function draw(): void {
   if ($<HTMLDetailsElement>('tProj').open) drawProj();
   if ($<HTMLDetailsElement>('tFees').open) drawFees();
+  if ($<HTMLDetailsElement>('tFind').open) drawFind();
+  if ($<HTMLDetailsElement>('tPlace').open) drawPlace();
 }
 
 // ---------- 📈 Holdings side by side ----------
@@ -294,6 +306,114 @@ function drawFees(): void {
     + `</tbody><tfoot><tr><td>${esc(t('tfSum', { n: rows.length }))}<span class="lbl">${ils(val)}</span></td><td><bdi>${pct(avg)}</bdi><span class="lbl">${esc(t('tfAvgS'))}</span></td><td><bdi>${ils(tot)}</bdi></td></tr></tfoot>`;
 }
 
+// ---------- 🔍 Better track finder ----------
+
+/** Peers per database and month, fetched once per visit. */
+const peerCache = new Map<string, Promise<Peer[]>>();
+let findSeq = 0;
+
+const FAMILY: Record<string, string> = {
+  'קרנות השתלמות': 'tkfStudy', 'קופת גמל להשקעה': 'tkfInv', 'קופת גמל להשקעה - חסכון לילד': 'tkfKid',
+  'תגמולים ואישית לפיצויים': 'tkfProv', makifa: 'tkfMak', klalit: 'tkfKl', 'פוליסות שהונפקו החל משנת 2004': 'tkfPol',
+};
+const famText = (f: string) => (FAMILY[f] ? t(FAMILY[f] as 'tkfStudy') : t('tkfOther'));
+
+interface FindItem { name: string; share: number; st: Standing; yourFee: number | null }
+
+function drawFind(): void {
+  if (!ctx) return;
+  const c = ctx;
+  const body = $('tkBody');
+  // Every official track you hold, with the database it was found in.
+  const want: { name: string; share: number; db: Db; id: number; period: number; fee: number | null }[] = [];
+  for (const h of c.holdings) for (const x of h.official ?? []) if (x.o) want.push({ name: shortName(h), share: x.w, db: x.o.db, id: x.id, period: x.o.period, fee: h.info?.managementFeePct ?? h.feePct ?? null });
+  for (const p of c.pension) for (const x of p.official ?? []) if (x.o) want.push({ name: p.name, share: x.w, db: 'pensia', id: x.id, period: x.o.period, fee: p.accumulationFeePct });
+  if (!want.length) {
+    body.innerHTML = `<p class="dnote">${esc(t('tkNone'))}</p>`;
+    return;
+  }
+  if (!c.peers) return;
+  body.innerHTML = `<p class="dnote">⏳ ${esc(t('tkLoading'))}</p>`;
+  const seq = ++findSeq;
+  const dbs = [...new Set(want.map((w) => w.db + ':' + w.period))];
+  Promise.all(dbs.map((k) => {
+    if (!peerCache.has(k)) {
+      const [db, period] = k.split(':');
+      const pr = c.peers!(db as Db, +period);
+      pr.catch(() => peerCache.delete(k));
+      peerCache.set(k, pr);
+    }
+    return peerCache.get(k)!;
+  })).then((lists) => {
+    if (seq !== findSeq) return;
+    const all = lists.flat();
+    const items: FindItem[] = [];
+    let missing = 0;
+    for (const w of want) {
+      const mine = all.find((p) => p.db === w.db && p.id === w.id);
+      const st = mine ? standing(mine, all) : null;
+      if (st) items.push({ name: w.name, share: w.share, st, yourFee: w.fee });
+      else missing++;
+    }
+    items.sort((a, b) => a.st.pctile - b.st.pctile);
+    body.innerHTML = items.map(findCard).join('') + (missing ? `<p class="dnote">${esc(t('tkMissing', { n: missing }))}</p>` : '');
+  }).catch(() => {
+    if (seq === findSeq) body.innerHTML = `<p class="dnote bad">${esc(t('tkErr'))}</p>`;
+  });
+}
+
+function findCard(x: FindItem): string {
+  const s = x.st;
+  const q = s.pctile >= 0.75 ? 'q1' : s.pctile >= 0.25 ? 'q2' : 'q3';
+  const chip = t(q === 'q1' ? 'tkTop' : q === 'q2' ? 'tkMid' : 'tkLow');
+  const by = s.by === 'avg5' ? t('tkBy5') : t('tkBy3');
+  const span = s.best - s.worst || 1;
+  const X = (v: number) => (((v - s.worst) / span) * 100).toFixed(1);
+  const mineV = s.mine[s.by]!;
+  return `<div class="tkc ${q}"><div class="tkh"><b>${esc(x.name)}</b>${x.share < 1 ? ` <span class="lbl">${Math.round(x.share * 100)}%</span>` : ''}<span class="tkchip ${q}">${esc(chip)}</span></div>`
+    + `<div class="lbl tkn">${esc(kindText([s.mine.kind]))} · ${esc(t('ofTrack', { n: s.mine.id }))} · ${esc(s.mine.name)}</div>`
+    + `<div class="tkr">🏅 ${esc(t('tkRank', { r: s.rank, n: s.of, k: kindText([s.mine.kind]).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()), f: famText(s.mine.family), b: by }))}</div>`
+    + `<div class="tkbar" aria-hidden="true"><span class="med" style="inset-inline-start:${X(s.median)}%"></span><span class="me" style="inset-inline-start:${X(mineV)}%"></span></div>`
+    + `<div class="tkax"><span>${pct(s.worst)}</span><span>${pct(s.best)}</span></div>`
+    + `<div class="tkv">${esc(t('tkYours'))} <b>${pct(mineV)}</b> · ${esc(t('tkMed'))} ${pct(s.median)} · ${esc(t('tkBest'))} ${pct(s.best)}</div>`
+    + `<div class="tkv">🏷️ ${esc(t('tkFee', { a: pct(s.mine.fee), m: pct(s.feeMedian), y: pct(x.yourFee) }))}</div>`
+    + (s.top.length ? `<div class="tkt">${esc(t('tkAlt'))}</div><ol class="tkl">${s.top.map((p) => `<li><span>${esc(p.name)} <span class="lbl">${esc(t('ofTrack', { n: p.id }))}</span></span><b>${pct(p[s.by])}</b><span class="lbl">${esc(t('tkFeeS', { f: pct(p.fee) }))}</span></li>`).join('')}</ol>` : '')
+    + `</div>`;
+}
+
+// ---------- ➕ Where to put new money ----------
+
+let placeMonthly = false;
+
+function drawPlace(): void {
+  if (!ctx) return;
+  const c = ctx;
+  document.querySelectorAll<HTMLButtonElement>('#tnHow button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.h === 'monthly') === placeMonthly)));
+  const sel = $('tnGoal') as HTMLSelectElement;
+  const keep = sel.value;
+  const goals = (c.goals ?? []).filter((g) => g.months >= 12);
+  sel.innerHTML = `<option value="">${esc(t('tnGoalNone'))}</option>` + goals.map((g) => `<option value="${g.months}">${esc(g.name)} · ${esc(t('tnIn', { y: Math.round(g.months / 12) }))}</option>`).join('');
+  sel.value = goals.some((g) => String(g.months) === keep) ? keep : '';
+  const amount = Math.max(0, parseFloat(($('tnAmt') as HTMLInputElement).value) || 0);
+  const years = Math.min(50, Math.max(1, Math.round(parseFloat(($('tnYrs') as HTMLInputElement).value) || 10)));
+  const cg = c.cgTax ?? 0.25, inc = c.incomeTax ?? 0.47;
+  const r = placeMoney(c.holdings, { amount, monthly: placeMonthly, years, factor: c.factor, cgTax: cg, incomeTax: inc });
+  if (!r.length || !amount) {
+    $('tnRes').innerHTML = `<p class="dnote">${esc(t(r.length ? 'tnZero' : 'tnNone'))}</p>`;
+    return;
+  }
+  const best = r[0];
+  const paid = best.paidIn;
+  const flag = (h: Holding) => h.type === 'Study fund' ? t('tnfStudy') : h.type === 'Investment fund' ? t('tnfInv') : h.type === 'Brokerage' ? t('tnfBrk') : h.type === 'Savings plan' ? t('tnfPol') : '';
+  $('tnRes').innerHTML = `<div class="tnwin">🏆 ${esc(t('tnWin', { n: shortName(best.h), v: ils(best.afterTax).replace(/[⁦⁩]/g, ''), y: years, d: ils(best.afterTax - (r[1]?.afterTax ?? best.afterTax)).replace(/[⁦⁩]/g, ''), p: ils(paid).replace(/[⁦⁩]/g, '') }))}</div>`
+    + `<div class="fctw"><table class="fctbl tftbl tntbl"><colgroup><col><col class="tfcol2"><col class="tfcol3"></colgroup><thead><tr><th>${esc(t('tfH'))}</th><th>${esc(t('tnGross', { y: years }))}</th><th>${esc(t('tnKeep'))}</th></tr></thead><tbody>`
+    + r.map((x, i) => `<tr${i === 0 ? ' class="me"' : ''}><td><b>${i === 0 ? '🏆 ' : ''}${esc(shortName(x.h))}</b><span class="lbl">${esc(kindText(kindsOf(x.h)))} · ${esc(t('tnR', { r: pct(x.net) }))}${x.depositFeePct ? ' · ' + esc(t('tnDf', { f: pct(x.depositFeePct) })) : ''}</span><span class="lbl">${esc(flag(x.h))}</span></td>`
+      + `<td><bdi>${ils(x.gross)}</bdi><span class="lbl">${x.tax ? esc(t('tnTax', { v: ils(x.tax).replace(/[⁦⁩]/g, '') })) : esc(t('tnNoTax'))}</span></td>`
+      + `<td><bdi>${ils(x.afterTax)}</bdi>${i ? `<span class="lbl"><bdi>−${ils(best.afterTax - x.afterTax)}</bdi></span>` : ''}</td></tr>`).join('')
+    + `</tbody></table></div>`;
+  $('tnNote').textContent = t('tnNote', { s: c.scenario, f: +c.factor.toFixed(3), cg: Math.round(cg * 100) });
+}
+
 /** Wires the window and its tools once. */
 export function initTools(): void {
   const dlg = $<HTMLDialogElement>('toolsDlg');
@@ -308,6 +428,23 @@ export function initTools(): void {
   });
   $('tProj').addEventListener('toggle', draw);
   $('tFees').addEventListener('toggle', draw);
+  $('tFind').addEventListener('toggle', draw);
+  $('tPlace').addEventListener('toggle', draw);
+  $('tnHow').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-h]');
+    if (!b) return;
+    placeMonthly = b.dataset.h === 'monthly';
+    drawPlace();
+  });
+  ['tnAmt', 'tnYrs'].forEach((id) => $(id).addEventListener('input', () => {
+    if (id === 'tnYrs') ($('tnGoal') as HTMLSelectElement).value = '';
+    drawPlace();
+  }));
+  $('tnGoal').addEventListener('change', () => {
+    const v = ($('tnGoal') as HTMLSelectElement).value;
+    if (v) ($('tnYrs') as HTMLInputElement).value = String(Math.max(1, Math.round(+v / 12)));
+    drawPlace();
+  });
   $('tpNorm').addEventListener('click', () => { normalize = true; drawProj(); });
   $('tpMeth').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-m]');

@@ -129,6 +129,28 @@ export function exampleXlsx(): Uint8Array {
  * example mode shows the official-data features without going online.
  * Records look like data.gov.il rows; the month is last month.
  */
+/**
+ * Example mode, Better track finder: made-up peers for each example track (same name pattern and stock
+ * share, so the same kind of track), spread above and below it. Nothing is fetched.
+ */
+export function examplePeerRecords(db: 'gemel' | 'bituach' | 'pensia', period: number): Record<string, unknown>[] {
+  const mine = exampleOfficialRecords(new Date()).find((x) => x.db === db)?.records ?? [];
+  const out: Record<string, unknown>[] = mine.map((r) => ({ ...r, REPORT_PERIOD: period }));
+  const steps = [2.1, 1.4, 0.8, 0.3, -0.4, -0.9, -1.6, -2.4];
+  for (const r of mine) {
+    steps.forEach((d, i) => {
+      const a5 = r.AVG_ANNUAL_YIELD_TRAILING_5YRS as number | null;
+      out.push({
+        ...r, FUND_ID: (r.FUND_ID as number) * 10 + i, FUND_NAME: `Example company ${String.fromCharCode(65 + i)} – ` + String(r.FUND_NAME).split('– ')[1],
+        REPORT_PERIOD: period, AVG_ANNUAL_YIELD_TRAILING_5YRS: a5 == null ? null : Math.round((a5 + d) * 100) / 100,
+        AVG_ANNUAL_YIELD_TRAILING_3YRS: Math.round(((r.AVG_ANNUAL_YIELD_TRAILING_3YRS as number) + d * 1.3) * 100) / 100,
+        AVG_ANNUAL_MANAGEMENT_FEE: Math.round(((r.AVG_ANNUAL_MANAGEMENT_FEE as number) + (i % 3 - 1) * 0.12) * 100) / 100,
+      });
+    });
+  }
+  return out;
+}
+
 export function exampleOfficialRecords(today: Date): { db: 'gemel' | 'bituach' | 'pensia'; records: Record<string, unknown>[] }[] {
   const d = new Date(today.getFullYear(), today.getMonth() - 1, 1);
   const period = d.getFullYear() * 100 + d.getMonth() + 1;
