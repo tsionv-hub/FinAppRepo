@@ -113,6 +113,7 @@ function showStep(step: Step, err?: string | null): void {
   $('setupClient').hidden = step !== 'client';
   $('setupSign').hidden = step !== 'sign';
   $('setupCheck').hidden = step !== 'check';
+  $('setupMore').hidden = false;
   if (step !== 'check') $('reload').hidden = true;
   $('sheetBar').hidden = true;
   placeReload();
@@ -126,6 +127,12 @@ function showStep(step: Step, err?: string | null): void {
     const again = wasSignedIn();
     $('signH').textContent = again ? t('signAgain') : t('signT');
     $('signP').textContent = again ? t('signAgainN') : t('signN');
+    // Automatic sign-in (the redirect method renews by itself on each open): offered with the popup method,
+    // and a way back when the redirect method is on.
+    const redirect = authMode() === 'redirect';
+    $('autoBox').hidden = redirect;
+    $('autoOff').hidden = !redirect;
+    $('autoUri').textContent = t('autoUri', { u: redirectUri() });
   }
   showMsg(err ?? null);
 }
@@ -160,13 +167,27 @@ function onAuthError(): void {
 }
 
 async function signInTap(returnTo = ''): Promise<void> {
+  const b = $<HTMLButtonElement>('signIn');
+  // While Google's window is open the button says so, and can't be tapped twice.
+  b.disabled = true;
+  b.textContent = '⏳ ' + t('signWait');
   try {
     if (authMode() === 'redirect') return signInRedirect({ returnTo });
     await signInPopup();
     route();
   } catch (e) {
     showMsg(errorText(e));
+  } finally {
+    b.disabled = false;
+    b.textContent = t('contG');
   }
+}
+
+/** Signed in, sheet not read yet: no sign-in button on screen, just "Signed in · reading your sheet…". */
+function signedInWait(): void {
+  if (!$('app').hidden) return;
+  screen('setup');
+  for (const id of ['setupSheet', 'setupDemo', 'setupClient', 'setupSign', 'setupCheck', 'setupMore']) $(id).hidden = true;
 }
 
 function download(bytes: Uint8Array, name: string): void {
@@ -276,6 +297,14 @@ function wire(): void {
     route();
   });
   $('signIn').addEventListener('click', () => signInTap());
+  $('autoOn').addEventListener('click', () => {
+    setAuthMode('redirect');
+    signInRedirect({});
+  });
+  $('autoOff').addEventListener('click', () => {
+    setAuthMode('popup');
+    showStep('sign');
+  });
   $('chkAgain').addEventListener('click', () => load());
   $('openApp').addEventListener('click', () => showApp());
   for (const b of ['tplBtn', 'tplBtn2']) $(b).addEventListener('click', () => download(templateXlsx(), 'finance-planner-template.xlsx'));
@@ -378,6 +407,7 @@ async function checkForUpdate(): Promise<void> {
 function route(): void {
   $('demoBar').hidden = !demo;
   $('foot').hidden = demo;
+  $('bkLine').hidden = demo;
   if (demo) {
     load();
     return;
@@ -399,6 +429,7 @@ function route(): void {
     }
     return showStep('sign');
   }
+  signedInWait();
   load();
 }
 

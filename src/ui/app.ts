@@ -13,7 +13,7 @@ import { appendGoals, fromRows, loadSheet, MissingColumnError, saveDeposit, save
 import { exampleOfficialRecords, examplePeerRecords, exampleRows } from '../example';
 import { initFeeCheck, renderFeeCheck } from './feecheck';
 import { initTools, renderTools } from './tools';
-import { autoBackup, backupAfterImport, initBackups } from './backups';
+import { autoBackup, backupAfterImport, initBackups, showLastLine } from './backups';
 import { fetchPeers, peersFrom } from '../official/peers';
 import { HISTORY_COLS, HISTORY_TAB, pastPoints, sameDay, shouldLog, writeHistory } from '../sheets/history';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
@@ -153,7 +153,8 @@ export async function load(): Promise<void> {
   const demo = deps.demo();
   const c = deps.client();
   if (!c && !demo) return;
-  showMsg(t('loading'));
+  // Coming from the sign-in screen: say clearly that sign-in worked and only the sheet is loading.
+  showMsg(!demo && $('app').hidden ? '✅ ' + t('loadingIn') : t('loading'));
   start = startFromDate(new Date());
   try {
     let res: LoadResult;
@@ -481,6 +482,7 @@ export function render(): void {
     goals: cache.goals.filter((g) => !g.series).map((g) => ({ name: goalName(g.name, g.nameHe), months: goalStep(start, g) })).filter((g) => g.months > 0),
     peers: (db, period) => (deps.demo() ? Promise.resolve(peersFrom(db, examplePeerRecords(db, period))) : fetchPeers(db, period)) });
   maybeLogHistory(d, td, p);
+  showLastLine();
   autoBackup(__APP_VERSION__);
 }
 

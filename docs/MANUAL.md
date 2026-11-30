@@ -35,7 +35,9 @@ Always open the app from its icon.
 3. Google shows **"Google hasn't verified this app"**. That's normal for a private app: tap **Advanced** → **Go to Finance Planner** → **Continue**.
 4. The **Sheet check** shows what was found. When everything has a ✓, tap **Open the planner**.
 
-Next time: open the icon → **Continue with Google**. You sign in again each time on purpose; the app keeps no login on the phone.
+Next time: open the icon → **Continue with Google**. The app keeps no login on the phone, on purpose. Once you've signed in, the screen says **✅ Signed in with Google. Reading your sheet…**: just wait.
+
+**Skip the tap: automatic sign-in.** On the sign-in screen, open **🔄 Sign me in automatically each time**. Add the address it shows as an *Authorized redirect URI* of your OAuth client in Google Cloud (once), then tap **Turn on automatic sign-in**. From then on, opening the app hops to Google and back by itself, with nothing to tap. If it ever fails, the sign-in screen has a button to go back to the sign-in window.
 
 **Several sheets** (for example your own and your parents'): the nickname of the open sheet is shown at the top. Tap it to switch sheets, **Add a sheet** (link + nickname) or **Rename this sheet**. Each sheet is checked once the first time you open it. You need to be signed in with a Google account that can open the sheet. **Remove this sheet** (bottom) takes it off the list; the sheet itself isn't touched.
 
@@ -140,7 +142,7 @@ Each time you open the app it may write a line to a **History** tab in your shee
 - You can edit or delete lines in the sheet. The app only adds.
 
 ### 🛟 Backups
-The **🛟 Backups** button at the bottom of the main screen:
+The **🛟 Backups** button sits on its own line at the bottom of the main screen, with the time of the last backup under it.
 - **Drive backups** (optional): tap **Turn on Drive backups** and approve once. Google asks whether the app may make files in your Drive; it can only see the files it makes itself. From then on the app copies every tab of your sheet (formulas included) to a **Finance Planner backups** folder in your Drive: once a month, after each Delta import, and before a restore. It keeps the last 12 monthly copies. **Back up now** makes one at any time.
 - **Without Drive:** **Save a backup file to this phone**, and **Restore from a file on this phone**.
 - **Restore:** pick a backup to see what's in it, then:

@@ -333,6 +333,13 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.44 (Sign-in screen; Backups line):**
+- **Sign-in:**
+  - After Continue with Google, the button shows "Opening Google…" and can't be tapped twice.
+  - Once signed in, the setup cards are hidden and the message reads "✅ Signed in with Google. Reading your sheet…" until the sheet opens.
+  - **Automatic sign-in:** the sign-in screen offers it under "🔄 Sign me in automatically each time", with the redirect URI to register. Turning it on switches this phone to the redirect method, which renews silently on each open (prompt=none, once per session); no token is stored. With the redirect method on, the sign-in screen offers a way back to the popup.
+- **Backups line:** the 🛟 Backups button sits on its own line above the bottom buttons. Under it: "Last backup: <date>", "Drive backups on · none yet", or "Drive backups are off". The time is kept on the phone per sheet (`bk_last`) and refreshed from Drive.
+
 **v1.43 (History: one line a day; Backups):**
 - **History:**
   - At most one line per calendar day: a later log the same day replaces that day's line (its row is rewritten).
