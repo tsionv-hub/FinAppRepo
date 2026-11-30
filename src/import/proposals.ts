@@ -109,7 +109,8 @@ function fieldsFor(t: Tab, p: DeltaProduct, row: Rows[number]): { field: string;
     if (!ccy || ccy === 'ILS') add('current_amount', p.balance);
     add('deposit_fee_pct', p.depositFeePct);
     add('management_fee_pct', p.balanceFeePct);
-    add('return_5y_avg_pct', ret5y(p));
+    // Funds with a fund number get their return from official data (SPEC v1.35): leave the cell alone.
+    if (!String(cur('fund_number') ?? '').trim() && !trackCell(p)) add('return_5y_avg_pct', ret5y(p));
   } else {
     add('current_amount_ILS', p.balance);
     add('deposit_fee_pct', p.depositFeePct);

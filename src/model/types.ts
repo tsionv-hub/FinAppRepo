@@ -9,6 +9,13 @@ export const PENSION_TYPE = 'Pension';
 export const REINVEST_TYPE = 'Stock reinvestment';
 /** Holding types whose value-weighted 5y return drives the Stock reinvestment holding. */
 export const INVEST_TYPES = ['Study fund', 'Investment fund', 'Savings plan', 'Brokerage'];
+/**
+ * Yearly return (%) for a fund with no official figure and a blank return cell in the sheet
+ * (SPEC v1.35). Cash and stocks with a blank cell use 0%, as before.
+ */
+export const DEFAULT_FUND_RET = 6;
+/** Types that get DEFAULT_FUND_RET (and the "no official return data" hint) when nothing else is known. */
+export const fundLike = (type: string) => INVEST_TYPES.includes(type) || type === PENSION_TYPE;
 
 /** Sub-sections of the Holdings panel; each has its own actions in the holding popup. */
 export type HoldingGroup = 'study_fund' | 'fund' | 'trading' | 'bank' | 'stocks';
@@ -41,6 +48,10 @@ export interface Holding {
   info?: HoldingInfo;
   /** return_5y_avg_pct from the sheet, kept when `ret` comes from official data. */
   retSheet?: number;
+  /** The sheet's return_5y_avg_pct cell is blank: official data, or else a default, sets the return. */
+  retBlank?: boolean;
+  /** Some or all of `ret` is DEFAULT_FUND_RET: no official figure and nothing in the sheet. */
+  noRet?: boolean;
   /** Official data per track (fund_number may hold several; the money is split evenly). */
   official?: { id: number; w: number; o: Official | null }[];
 }
@@ -100,6 +111,10 @@ export interface PensionFund {
   expectedCost?: string;
   /** yearly_return_pct from the sheet, kept when returnPct comes from official data. */
   returnSheet?: number;
+  /** The sheet's yearly_return_pct cell is blank. */
+  returnBlank?: boolean;
+  /** Some or all of returnPct is DEFAULT_FUND_RET. */
+  noRet?: boolean;
   official?: { id: number; w: number; o: Official | null }[];
 }
 

@@ -2,7 +2,7 @@
 // Tabs are read by column name, so column order in the sheet is free.
 
 import type { Goal, Holding, Loan, PensionFund, Scenario, Settings, TaxType } from './types';
-import { GROUPS, INVEST_TYPES, REINVEST_TYPE, type HoldingGroup } from './types';
+import { DEFAULT_FUND_RET, GROUPS, INVEST_TYPES, PENSION_TYPE, REINVEST_TYPE, fundLike, type HoldingGroup } from './types';
 
 export type Cell = string | number | boolean | null | undefined;
 export type Rows = Cell[][];
@@ -90,6 +90,13 @@ function taxType(x: Cell): TaxType {
   return s === 'capital_gain' || s === 'income' ? s : 'none';
 }
 
+/** A return cell: its number, or when blank the default for the type (funds: DEFAULT_FUND_RET, flagged). */
+function sheetRet(x: Cell, type: string): { ret: number; retBlank: boolean; noRet: boolean } {
+  if (!blank(x)) return { ret: num(x), retBlank: false, noRet: false };
+  const fund = fundLike(type);
+  return { ret: fund ? DEFAULT_FUND_RET : 0, retBlank: true, noRet: fund };
+}
+
 /** Holdings converted to ILS, plus the synthetic Stock reinvestment holding at the end. */
 export function parseHoldings(rows: Rows, fx: Record<string, number>): Holding[] {
   const H: Holding[] = table(rows)
@@ -105,7 +112,7 @@ export function parseHoldings(rows: Rows, fx: Record<string, number>): Holding[]
         vendor: String(x.vendor ?? ''),
         owner: String(x.owner ?? ''),
         type: String(x.type).trim(),
-        ret: num(x.return_5y_avg_pct),
+        ...sheetRet(x.return_5y_avg_pct, String(x.type).trim()),
         feePct: num(x.management_fee_pct),
         tax: taxType(x.tax_type),
         include: blank(x.include_in_total) ? true : num(x.include_in_total) === 1 || /^true$/i.test(String(x.include_in_total)),
@@ -177,14 +184,17 @@ export function reinvestmentHolding(H: Holding[]): Holding {
 export function parsePension(rows: Rows): PensionFund[] {
   return table(rows)
     .filter((x) => !blank(x.name))
-    .map((x) => ({
+    .map((x) => ({ x, r: sheetRet(x.yearly_return_pct, PENSION_TYPE) }))
+    .map(({ x, r }) => ({
       name: String(x.name),
       owner: String(x.owner ?? ''),
       balance: num(x.current_amount_ILS),
       monthlyDeposit: num(x.monthly_deposit_ILS),
       depositFeePct: num(x.deposit_fee_pct),
       accumulationFeePct: num(x.accumulation_fee_pct),
-      returnPct: num(x.yearly_return_pct),
+      returnPct: r.ret,
+      returnBlank: r.retBlank,
+      noRet: r.noRet,
       coefficient: num(x.conversion_coefficient) || 200,
       stopsAtEarlyRetirement: blank(x.stops_at_early_retirement) ? true : num(x.stops_at_early_retirement) === 1 || /^true$/i.test(String(x.stops_at_early_retirement)),
       fundNumber: String(x.fund_number ?? '').trim(),
