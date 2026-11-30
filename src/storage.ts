@@ -32,6 +32,8 @@ export const KEYS = {
   drive: P + 'drive',
   /** Time of the last Drive backup per sheet, {sheetId: ISO}, for the line under the Backups button. */
   bkLast: P + 'bk_last',
+  /** v1.44.1 one-time reset of the sign-in method to the popup. */
+  authReset: P + 'auth_reset',
 } as const;
 
 function ls(): Storage | null {
