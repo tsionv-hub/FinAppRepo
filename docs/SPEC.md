@@ -367,7 +367,8 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - 📈 **Holdings side by side:** one line per holding and pension fund, each growing from today's balance at the return the projection uses (holdings: return × scenario factor − fee; pension: return − accumulation fee). There are no deposits, withdrawals or goals, so the lines compare. Inflation-adjusted when the app is.
   - "From ₪100K" starts every line at ₪100K.
   - Horizon 10, 20 or 30 years.
-  - The list below is the legend, sorted by end value: tap a name to show or hide its line, plus Funds / All / None.
+  - The list below is the legend, sorted by yearly return, highest first (v1.40.2; before, by end value): tap a name to show or hide its line, plus Funds / All / None.
+  - Starts from ₪100K by default (v1.40.2).
   - Cash and stocks start hidden.
   - Touch or hover for any year.
 - 🏷️ **Fees per holding:** a table, priciest first, with each holding's fee on balance (coloured: up to 0.3% green, to 0.7% amber, above red), fee on deposits, and ₪ a year (today's balance × fee on balance; pension funds also add a year of monthly deposits × deposit fee). The expected yearly cost, when known, sits under the name.

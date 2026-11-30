@@ -75,7 +75,8 @@ let yEnd = 20;
 /** Holdings that are hidden in the chart (by key); remembered while the app runs. */
 const hidden = new Set<string>();
 let hiddenInit = false;
-let normalize = false;
+/** Start every line at ₪100K (the default), or at its real balance. */
+let normalize = true;
 let years = 20;
 let lines: Line[] = [];
 let series: number[][] = [];
@@ -150,8 +151,8 @@ function drawProj(): void {
   $('tpBasisW').hidden = method === 'proj';
   document.querySelectorAll<HTMLButtonElement>('#tpYrs button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.y! === years)));
   $('tpChart').innerHTML = chartSvg();
-  // The list doubles as the legend: sorted by the end value, tap to show or hide.
-  const order = lines.map((_, i) => i).sort((a, b) => series[b][yEnd] - series[a][yEnd]);
+  // The list doubles as the legend: sorted by the yearly return (highest first; size breaks ties), tap to show or hide.
+  const order = lines.map((_, i) => i).sort((a, b) => lines[b].net - lines[a].net || series[b][yEnd] - series[a][yEnd]);
   $('tpList').innerHTML = order.map((i) => {
     const l = lines[i], st = style(i), off = hidden.has(l.key);
     return `<button type="button" class="tpi${off ? ' off' : ''}" data-k="${esc(l.key)}" aria-pressed="${!off}">`

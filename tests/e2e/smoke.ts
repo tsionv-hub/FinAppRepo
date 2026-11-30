@@ -344,6 +344,12 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   const tpN = await page.locator('#tpList .tpi').count();
   ok(/(🏛️|✏️|⚪) [\d.]+%/.test(await txt('#tpList .tpi:first-child .tpr')) && (await txt('#tpSrc')).startsWith('Best 5-year return:'), 'each line in the list shows where its best 5-year return comes from');
   ok(tpN >= 4 && (await page.locator('#tpChart svg path').count()) === (await page.locator('#tpList .tpi:not(.off)').count()) && (await page.locator('#tpList .tpi.off').count()) >= 1, 'holdings side by side: one line per shown holding, funds first (cash off): ' + (await txt('#tpCount')));
+  ok((await page.getAttribute('#tpNorm', 'aria-pressed')) === 'true', 'From ₪100K is the default');
+  const tpRates = await page.$$eval('#tpList .tpi .tpr', (r) => r.map((x) => parseFloat(x.textContent!.replace(/[^\d.-]/g, ''))));
+  ok(tpRates.every((v, i) => i === 0 || v <= tpRates[i - 1]), 'the list is sorted by yearly return, highest first: ' + tpRates.join(', '));
+  await page.click('#tpAbs');
+  const tpRates2 = await page.$$eval('#tpList .tpi .tpr', (r) => r.map((x) => parseFloat(x.textContent!.replace(/[^\d.-]/g, ''))));
+  ok(JSON.stringify(tpRates2) === JSON.stringify(tpRates), 'with actual amounts too, the list stays sorted by return, not by size');
   const endAbs = await txt('#tpList .tpi:first-child b');
   await page.click('#tpNorm');
   ok((await page.getAttribute('#tpNorm', 'aria-pressed')) === 'true' && /100K/.test(await txt('#tpChart')) === false && (await txt('#tpCalc')).includes('= ₪100,000 × (1 + r)') && (await txt('#tpList .tpi:first-child b')) !== endAbs, 'normalising starts every line at ₪100K: ' + (await txt('#tpList .tpi:first-child')));
