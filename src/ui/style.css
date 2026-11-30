@@ -500,3 +500,10 @@ dialog.fsdlg::backdrop { background: rgba(0, 0, 0, .45); }
 .tftbl td.fee.lo { color: var(--ok); } .tftbl td.fee.mid { color: #b45309; } .tftbl td.fee.hi { color: var(--bad); }
 .tftbl tfoot td { font-weight: 700; border-top: 2px solid var(--ln); border-bottom: 0; }
 #tfTiles { margin: 10px 0; }
+.tpseg.wrap { flex-wrap: wrap; }
+#tpBasisW[hidden] { display: none; }
+.tpcalc { margin: 4px 0 10px; border: 1px solid var(--ln); border-radius: 12px; padding: 8px 12px; background: var(--bg); }
+.tpcalc summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.tpcalc p { font-size: 13.5px; line-height: 1.5; margin: 8px 0 0; }
+.tpcalc .tcf { font-weight: 600; font-size: 14.5px; }
+.tpcalc .tcx { background: var(--card); border-radius: 8px; padding: 6px 9px; font-variant-numeric: tabular-nums; }

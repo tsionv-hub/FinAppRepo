@@ -470,7 +470,7 @@ export function render(): void {
 
   overview(td.byType, d.holdings.filter((h) => included(h, p)));
   renderFeeCheck(d.holdings, d.pension);
-  renderTools({ holdings: d.holdings, pension: d.pension, factor: p.returnFactor, scenario: $<HTMLSelectElement>('sc').selectedOptions[0]?.textContent ?? '', inflation: p.inflationOn ? p.inflationRate : null });
+  renderTools({ holdings: d.holdings, pension: d.pension, factor: p.returnFactor, scenario: $<HTMLSelectElement>('sc').selectedOptions[0]?.textContent ?? '', inflation: p.inflationOn ? p.inflationRate : null, snaps: cache.snaps, pensionBal: pensionBalances });
 }
 
 /** Pie colour per holding type: a fixed slot per type, so a type keeps its colour whatever else is there. */

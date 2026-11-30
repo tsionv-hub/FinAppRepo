@@ -20,6 +20,10 @@ interface Ctx {
   scenario: string;
   /** Yearly inflation (fraction) when the app shows today's money, else null. */
   inflation: number | null;
+  /** The main projection, month by month (slot balances, nominal), for the "as in your projection" method. */
+  snaps?: { S: { b: number; h: Holding }[] }[];
+  /** Each pension fund's projected balance, month by month (nominal). */
+  pensionBal?: number[][];
 }
 let ctx: Ctx | null = null;
 
@@ -42,10 +46,25 @@ interface Line {
   name: string;
   kind: string;
   start: number;
-  /** Net yearly return used, %. */
+  /** Yearly return before fees, %, and the fee on balance, %. */
+  ret: number;
+  fee: number;
+  /** Yearly return the line grows at, %, under the chosen return basis. */
   net: number;
   fund: boolean;
+  h?: Holding;
+  /** Pension fund index. */
+  pi?: number;
 }
+
+/** 🌱 growth only, or 🗓️ the balance from the main projection (savings, goals, withdrawals). */
+type Method = 'growth' | 'proj';
+/** Return the growth-only lines use: the scenario's share after your fee, the full return after your fee, or before fees. */
+type Basis = 'scen' | 'full' | 'gross';
+let method: Method = 'growth';
+let basis: Basis = 'scen';
+/** Years actually drawn (the projection method stops where the main projection does). */
+let yEnd = 20;
 
 /** Holdings that are hidden in the chart (by key); remembered while the app runs. */
 const hidden = new Set<string>();
@@ -61,11 +80,15 @@ function buildLines(c: Ctx): Line[] {
   const out: Line[] = [];
   c.holdings.forEach((h, i) => {
     if (h.synthetic || !(h.value > 0)) return;
-    out.push({ key: 'h:' + (h.id || i), name: shortName(h), kind: h.type, start: h.value, net: netReturn(h, c.factor), fund: FUND_TYPES.includes(h.type) });
+    const fee = h.feePct ?? 0;
+    const net = basis === 'scen' ? netReturn(h, c.factor) : basis === 'full' ? h.ret - fee : h.ret;
+    out.push({ key: 'h:' + (h.id || i), name: shortName(h), kind: h.type, start: h.value, ret: h.ret, fee, net, fund: FUND_TYPES.includes(h.type), h });
   });
   c.pension.forEach((p, i) => {
     if (!(p.balance > 0)) return;
-    out.push({ key: 'p:' + i, name: p.name, kind: 'Pension', start: p.balance, net: p.returnPct - p.accumulationFeePct, fund: true });
+    // The pension projection uses the full return (no scenario share), less the fee on balance.
+    const net = basis === 'gross' ? p.returnPct : p.returnPct - p.accumulationFeePct;
+    out.push({ key: 'p:' + i, name: p.name, kind: 'Pension', start: p.balance, ret: p.returnPct, fee: p.accumulationFeePct, net, fund: true, pi: i });
   });
   return out;
 }
@@ -82,27 +105,82 @@ function drawProj(): void {
     hiddenInit = true;
   }
   const infl = ctx.inflation;
-  series = lines.map((l) => {
-    const s0 = normalize ? 100000 : l.start;
-    const out: number[] = [];
-    for (let y = 0; y <= years; y++) out.push((s0 * Math.pow(1 + l.net / 100, y)) / (infl ? Math.pow(1 + infl, y) : 1));
-    return out;
-  });
+  const defl = (y: number) => (infl ? Math.pow(1 + infl, y) : 1);
+  const c = ctx;
+  if (method === 'proj' && c.snaps?.length) {
+    // The main projection's balances, sampled each year; it ends where the projection ends.
+    const pens = (c.pensionBal ?? []).map((b) => Math.floor((b.length - 1) / 12));
+    yEnd = Math.max(1, Math.min(years, Math.floor((c.snaps.length - 1) / 12), ...lines.filter((l) => l.pi != null).map((l) => pens[l.pi!] ?? years)));
+    series = lines.map((l) => {
+      const scale = normalize ? 100000 / l.start : 1;
+      const out: number[] = [];
+      for (let y = 0; y <= yEnd; y++) {
+        const b = l.h ? (c.snaps![y * 12].S.find((x) => x.h === l.h)?.b ?? 0) : (c.pensionBal?.[l.pi!]?.[y * 12] ?? 0);
+        out.push((b * scale) / defl(y));
+      }
+      return out;
+    });
+  } else {
+    yEnd = years;
+    series = lines.map((l) => {
+      const s0 = normalize ? 100000 : l.start;
+      const out: number[] = [];
+      for (let y = 0; y <= years; y++) out.push((s0 * Math.pow(1 + l.net / 100, y)) / defl(y));
+      return out;
+    });
+  }
   $('tpNorm').setAttribute('aria-pressed', String(normalize));
   $('tpAbs').setAttribute('aria-pressed', String(!normalize));
+  document.querySelectorAll<HTMLButtonElement>('#tpMeth button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === method)));
+  document.querySelectorAll<HTMLButtonElement>('#tpBasis button').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.b === basis));
+    b.disabled = method === 'proj';
+  });
+  $('tpBasisW').hidden = method === 'proj';
   document.querySelectorAll<HTMLButtonElement>('#tpYrs button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.y! === years)));
   $('tpChart').innerHTML = chartSvg();
   // The list doubles as the legend: sorted by the end value, tap to show or hide.
-  const order = lines.map((_, i) => i).sort((a, b) => series[b][years] - series[a][years]);
+  const order = lines.map((_, i) => i).sort((a, b) => series[b][yEnd] - series[a][yEnd]);
   $('tpList').innerHTML = order.map((i) => {
     const l = lines[i], st = style(i), off = hidden.has(l.key);
     return `<button type="button" class="tpi${off ? ' off' : ''}" data-k="${esc(l.key)}" aria-pressed="${!off}">`
       + `<svg width="22" height="10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="${st.c}" stroke-width="3" stroke-dasharray="${st.dash}"/></svg>`
-      + `<span class="tpn">${esc(l.name)}</span><span class="tpr">${pct(l.net)}</span><b>${short(series[i][years])}</b></button>`;
+      + `<span class="tpn">${esc(l.name)}</span><span class="tpr">${pct(l.net)}</span><b>${short(series[i][yEnd])}</b></button>`;
   }).join('');
   const shown = lines.filter((l) => !hidden.has(l.key)).length;
   $('tpCount').textContent = t('tpShown', { n: shown, m: lines.length });
-  $('tpNote').textContent = t(normalize ? 'tpNoteN' : 'tpNoteA', { s: ctx.scenario }) + (infl ? ' ' + t('tpReal') : '');
+  $('tpNote').textContent = (method === 'proj' && yEnd < years ? t('tpEnds', { y: yEnd }) + ' ' : '') + (infl ? t('tpReal') : '');
+  $('tpCalc').innerHTML = explain(order.find((i) => !hidden.has(lines[i].key)) ?? order[0]);
+}
+
+const sup = (n: number | string) => `<sup>${n}</sup>`;
+/** 🧮 How it's calculated: the formula for the chosen method and return, worked through for one line. */
+function explain(i: number | undefined): string {
+  if (!ctx) return '';
+  const c = ctx;
+  const l = i == null ? undefined : lines[i];
+  const inf = c.inflation ? ' ÷ (1 + ' + pct(c.inflation * 100) + ')' + sup('N') : '';
+  const start = normalize ? t('tcStart100') : t('tcStartBal');
+  let h = '';
+  if (method === 'growth') {
+    h += `<p class="tcf">📐 ${esc(t('tcValue'))} = ${esc(start)} × (1 + r)${sup('N')}${inf}</p>`;
+    h += `<p>${esc(t(basis === 'scen' ? 'tcRScen' : basis === 'full' ? 'tcRFull' : 'tcRGross', { f: +c.factor.toFixed(3), s: c.scenario }))}</p>`;
+    if (l) {
+      const r = l.pi != null
+        ? (basis === 'gross' ? pct(l.ret) : `${pct(l.ret)} − ${pct(l.fee)}`)
+        : basis === 'scen' ? `${pct(l.ret)} × ${+c.factor.toFixed(3)} − ${pct(l.fee)}` : basis === 'full' ? `${pct(l.ret)} − ${pct(l.fee)}` : pct(l.ret);
+      const s0 = normalize ? 100000 : l.start;
+      h += `<p class="tcx">🔎 ${esc(t('tcEx', { n: l.name }))}<br><bdi>r = ${r} = <b>${pct(l.net)}</b></bdi><br>`
+        + `<bdi>${ils(s0)} × (1 + ${pct(l.net)})${sup(yEnd)}${c.inflation ? ' ÷ (1 + ' + pct(c.inflation * 100) + ')' + sup(yEnd) : ''} = <b>${ils(series[i!][yEnd])}</b></bdi></p>`;
+    }
+    h += `<p>${esc(t('tcNoFlows'))}</p>`;
+  } else {
+    h += `<p>🗓️ ${esc(t('tcProj', { f: +c.factor.toFixed(3), s: c.scenario }))}</p><p>${esc(t('tcProjPen'))}</p>`;
+    if (normalize) h += `<p>${esc(t('tcProjN'))}</p>`;
+    if (l) h += `<p class="tcx">🔎 ${esc(t('tcExP', { n: l.name, a: ils(l.start).replace(/[⁦⁩]/g, ''), y: yEnd, b: ils(series[i!][yEnd] * (normalize ? l.start / 100000 : 1)).replace(/[⁦⁩]/g, '') }))}</p>`;
+  }
+  if (c.inflation) h += `<p>${esc(t('tcInfl', { i: pct(c.inflation * 100) }))}</p>`;
+  return h;
 }
 
 const G = { W: 380, H: 230, l: 44, r: 10, t: 10, b: 24 };
@@ -114,15 +192,15 @@ function chartSvg(): string {
   const mxv = Math.max(...vis.map((i) => Math.max(...series[i])));
   const p = Math.pow(10, Math.floor(Math.log10(mxv || 1)));
   const mx = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => mxv / p <= s)! * p;
-  const X = (y: number) => l + (y / years) * (W - l - r);
+  const X = (y: number) => l + (y / yEnd) * (W - l - r);
   const Y = (v: number) => top + (1 - v / mx) * (H - top - b);
   let s = '';
   for (let k = 0; k <= 4; k++) {
     const v = (mx * k) / 4;
     s += `<line x1="${l}" x2="${W - r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--ln)"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end">${short(v)}</text>`;
   }
-  const step = years <= 10 ? 2 : years <= 20 ? 5 : 10;
-  for (let y = 0; y <= years; y += step) s += `<text x="${X(y)}" y="${H - 6}" text-anchor="${y === 0 ? 'start' : y === years ? 'end' : 'middle'}">${y === 0 ? esc(t('fcToday')) : t('fcY', { y })}</text>`;
+  const step = yEnd <= 10 ? 2 : yEnd <= 20 ? 5 : 10;
+  for (let y = 0; y <= yEnd; y += step) s += `<text x="${X(y)}" y="${H - 6}" text-anchor="${y === 0 ? 'start' : y === yEnd ? 'end' : 'middle'}">${y === 0 ? esc(t('fcToday')) : t('fcY', { y })}</text>`;
   for (const i of vis) {
     const st = style(i);
     s += `<path d="${series[i].map((v, y) => (y ? 'L' : 'M') + X(y).toFixed(1) + ' ' + Y(v).toFixed(1)).join('')}" fill="none" stroke="${st.c}" stroke-width="2.2" stroke-dasharray="${st.dash}" stroke-linejoin="round"/>`;
@@ -136,8 +214,8 @@ function hover(ev: MouseEvent | TouchEvent): void {
   if (!svg) return;
   const box = svg.getBoundingClientRect();
   const cx = (('touches' in ev ? ev.touches[0].clientX : ev.clientX) - box.left) * (G.W / box.width);
-  const y = Math.max(0, Math.min(years, Math.round(((cx - G.l) / (G.W - G.l - G.r)) * years)));
-  const x = G.l + (y / years) * (G.W - G.l - G.r);
+  const y = Math.max(0, Math.min(yEnd, Math.round(((cx - G.l) / (G.W - G.l - G.r)) * yEnd)));
+  const x = G.l + (y / yEnd) * (G.W - G.l - G.r);
   const cross = svg.querySelector('#tpCross');
   cross?.setAttribute('x1', String(x));
   cross?.setAttribute('x2', String(x));
@@ -217,6 +295,18 @@ export function initTools(): void {
   $('tProj').addEventListener('toggle', draw);
   $('tFees').addEventListener('toggle', draw);
   $('tpNorm').addEventListener('click', () => { normalize = true; drawProj(); });
+  $('tpMeth').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-m]');
+    if (!b) return;
+    method = b.dataset.m as Method;
+    drawProj();
+  });
+  $('tpBasis').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-b]');
+    if (!b || b.disabled) return;
+    basis = b.dataset.b as Basis;
+    drawProj();
+  });
   $('tpAbs').addEventListener('click', () => { normalize = false; drawProj(); });
   $('tpYrs').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-y]');
