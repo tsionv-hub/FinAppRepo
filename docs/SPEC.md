@@ -333,6 +333,22 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.41 (Better track finder; Where to put new money):** two new panels in 🧰 Supporting tools.
+- 🔍 **Better track finder** (`src/official/peers.ts`). On opening, it fetches one month (your tracks' latest) of *every* track in each database you use: one request per database, filtered by `REPORT_PERIOD`, cached for the visit. Example mode uses made-up peers (`examplePeerRecords`) and fetches nothing.
+  - Each official track you hold (holdings and pension) is ranked among tracks of the same kind (`trackKind`, age band included) in the same kind of fund. For gemel and policies that is the official `FUND_CLASSIFICATION`; for pension, comprehensive or general.
+  - Tracks under ₪20M are left out, except your own. Ranking is by the official 5-year average, or the 3-year one for a younger track; with neither, or fewer than 3 peers, the track isn't ranked and a note says how many.
+  - Each card shows:
+    - the rank ("#7 of 22 stocks tracks in study funds"), with a 🟢 top quarter / 🟡 middle / 🔴 bottom quarter chip;
+    - a bar from worst to best, with the median and yours;
+    - the fee members pay there, the peers' median fee, and your own fee;
+    - the best 3 alternatives.
+  - Weakest first.
+- ➕ **Where to put new money** (`placeMoney` in `src/model/newmoney.ts`). An amount, once or every month, for N years; the years can be set from a goal's due date. Each fund or brokerage holding with a balance:
+  - grows at its projection return (best 5-year return × scenario − fee), after the deposit fee in the sheet;
+  - pays tax at the end: capital gains on the gain over what was paid in (income tax for `income`, none for `none`);
+  - is ranked by what you keep, with the winner, what each loses against it, and a note per holding type (study fund ceiling and 6-year rule, provident fund ceiling and tax-free pension at 60, brokerage trading fees, policy exit terms).
+  - Cash, stock grants and pension are left out.
+
 **v1.40.1 (Fees per holding fits a phone):** three columns instead of four: the holding (name, balance, expected cost), the fee on balance (coloured) with the deposit fee under it, and ₪ a year. Fixed column widths, and long names without spaces wrap, so the table never scrolls sideways (checked down to 320px).
 
 **v1.40 (Holdings side by side: 0% lines and investment type):**

@@ -33,6 +33,7 @@ const holdingsX = holdingsRows.map((r, i) => [...r, i === 0 ? 'fund_number' : r[
 const accCol = (holdingsRows[0] as string[]).indexOf('account_number');
 holdingsX.forEach((r) => r[0] === 'H2' && (r[accCol] = '7712345'));
 let govCalls = 0;
+let peerCalls = 0;
 // Cells that are formulas in the mock sheet (as typed): Broker C's deposited_amount.
 const depCol = String.fromCharCode(65 + (holdingsRows[0] as string[]).indexOf('deposited_amount'));
 const formulaCells: Record<string, string> = { ['Holdings!' + depCol + '4']: '=SUMIFS(Deposits!D:D,Deposits!B:B,A4)' };
@@ -98,10 +99,21 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await ctx.route('https://data.gov.il/**', async (route) => {
     govCalls++;
     const q = new URL(route.request().url()).searchParams;
-    const ids = JSON.parse(q.get('filters')!).FUND_ID as number[];
+    const filters = JSON.parse(q.get('filters')!) as { FUND_ID?: number[]; REPORT_PERIOD?: number };
     const rid = q.get('resource_id')!;
     const db = rid.startsWith('c6c6') ? 'bituach' : rid.startsWith('6d47') ? 'pensia' : 'gemel';
     const known: Record<string, number> = { 'gemel:1111': 9.4, 'bituach:22': 12, 'gemel:33': 10, 'pensia:44': 7.5 };
+    // Better track finder: one month of every track; each known one with 5 made-up peers of the same kind (48% stocks).
+    const ids = filters.FUND_ID ?? Object.keys(known).filter((k) => k.startsWith(db + ':')).map((k) => +k.split(':')[1]);
+    if (filters.REPORT_PERIOD) {
+      peerCalls++;
+      const records = ids.flatMap((id) => [0, 1, 2, 3, 4, 5].map((i) => ({
+        FUND_ID: i ? id * 100 + i : id, FUND_NAME: i ? `Mock peer ${id}-${i}` : 'Mock fund ' + id, REPORT_PERIOD: filters.REPORT_PERIOD,
+        AVG_ANNUAL_YIELD_TRAILING_5YRS: i ? known[db + ':' + id] + 2.5 - i : known[db + ':' + id], AVG_ANNUAL_YIELD_TRAILING_3YRS: 11,
+        AVG_ANNUAL_MANAGEMENT_FEE: 0.5 + i / 10, TOTAL_ASSETS: 1000, STOCK_MARKET_EXPOSURE: 480, FOREIGN_EXPOSURE: 520,
+      })));
+      return route.fulfill({ json: { success: true, result: { records } } });
+    }
     const records = ids.filter((id) => known[db + ':' + id] != null).map((id) => ({
       FUND_ID: id, FUND_NAME: 'Mock fund ' + id, REPORT_PERIOD: 202610, AVG_ANNUAL_YIELD_TRAILING_5YRS: known[db + ':' + id], AVG_ANNUAL_YIELD_TRAILING_3YRS: 11,
       YEAR_TO_DATE_YIELD: 6.5, AVG_ANNUAL_MANAGEMENT_FEE: 0.66, TOTAL_ASSETS: 1000, STOCK_MARKET_EXPOSURE: 480, FOREIGN_EXPOSURE: 520,
@@ -335,10 +347,10 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok(/Age 55.*On track/.test(await txt('#retK')), 'the closed retirement panel shows age and status in its header: ' + (await txt('#retK')));
   await page.locator('#pRet').screenshot({ path: OUT + '/panel-retirement.png' });
   const keys = await page.$$eval('#app .hq[data-help]', (bs) => bs.map((b) => (b as HTMLElement).dataset.help!));
-  ok(keys.length === 8 && (await page.locator('#toolsDlg .hq[data-help]').count()) === 3, 'every panel has a 🤔 button, the tools too (' + keys.length + ' + 3)');
+  ok(keys.length === 8 && (await page.locator('#toolsDlg .hq[data-help]').count()) === 5, 'every panel has a 🤔 button, the tools too (' + keys.length + ' + 5)');
   // 🧰 Supporting tools: a button at the end of the main screen opens a full-screen window of tool panels.
   await page.click('#toolsBtn');
-  ok((await page.$eval('#toolsDlg', (d) => (d as HTMLDialogElement).open)) && (await page.$$eval('#toolsDlg details.card', (ds) => ds.map((d) => d.id).join())) === 'tFee,tProj,tFees', 'the Supporting tools button opens the tools window: fees vs return, holdings side by side, fees per holding');
+  ok((await page.$eval('#toolsDlg', (d) => (d as HTMLDialogElement).open)) && (await page.$$eval('#toolsDlg details.card', (ds) => ds.map((d) => d.id).join())) === 'tFee,tProj,tFees,tFind,tPlace', 'the Supporting tools button opens the tools window: fees vs return, holdings side by side, fees per holding, better track finder, where to put new money');
   await page.click('#tProj summary h2');
   await page.waitForSelector('#tpList .tpi');
   const tpN = await page.locator('#tpList .tpi').count();
@@ -379,6 +391,28 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   const tfIls = await page.$$eval('#tfTbl tbody tr td:last-child', (r) => r.map((x) => Number(x.textContent!.replace(/[^\d]/g, ''))));
   ok(tfRows.length >= 3 && !tfRows.some((r) => /Checking|Intel/.test(r!)) && tfIls.every((v, i) => i === 0 || v <= tfIls[i - 1]) && /₪[\d,]+/.test(await txt('#tfTiles')), 'fees per holding: a table priciest first, no cash or stock grants, with the yearly total: ' + (await txt('#tfTiles')));
   await page.click('#tFees summary h2');
+  // 🔍 Better track finder: ranks each official track against its peers (one month of every track, fetched on open).
+  await page.click('#tFind summary h2');
+  await page.waitForSelector('#tkBody .tkc');
+  const tk = await page.$$eval('#tkBody .tkc', (c) => c.map((x) => x.querySelector('.tkr')!.textContent!));
+  ok(tk.length >= 3 && tk.every((r) => /^🏅 #\d+ of \d+ general tracks in .+, by 5-year return$/.test(r)) && peerCalls >= 1 && (await page.locator('#tkBody .tkl li').count()) >= 3, 'Better track finder: each track ranked among its peers, with the best alternatives: ' + tk[0]);
+  const tkP = await page.$$eval('#tkBody .tkc', (c) => c.map((x) => x.className));
+  ok(tkP[0].includes('q3') || tkP[0].includes('q2'), 'weakest first: ' + tkP.join(' | '));
+  await page.click('#tFind summary h2');
+  // ➕ Where to put new money: the same amount in each fund, after deposit fee and tax.
+  await page.click('#tPlace summary h2');
+  await page.fill('#tnAmt', '10000'); await page.fill('#tnYrs', '10');
+  const tnKeep = await page.$$eval('#tnRes tbody tr td:last-child bdi', (r) => r.map((x) => Number(x.textContent!.replace(/[^\d]/g, ''))).filter((v, i) => i % 2 === 0));
+  ok(/^🏆 Best: .+\. Put in ₪10,000, and after 10 years you’d keep ₪[\d,]+/.test(await txt('#tnRes .tnwin')) && (await page.locator('#tnRes tbody tr').count()) >= 3 && !/(Checking|Intel)/.test(await txt('#tnRes')), 'Where to put new money: ranked by what you keep, no cash or stock grants: ' + (await txt('#tnRes .tnwin')));
+  await page.click('#tnHow [data-h=monthly]');
+  ok(/Put in ₪1,200,000/.test(await txt('#tnRes .tnwin')), 'every month: ₪10,000 × 12 × 10 years paid in');
+  const g1 = await page.$$eval('#tnGoal option', (o) => o.map((x) => (x as HTMLOptionElement).value).filter(Boolean));
+  if (g1.length) {
+    await page.selectOption('#tnGoal', g1[0]);
+    ok((await page.inputValue('#tnYrs')) === String(Math.max(1, Math.round(+g1[0] / 12))), 'picking a goal sets the years to when it is due');
+  }
+  ok(await page.$eval('#tnRes table', (tb) => tb.scrollWidth <= tb.parentElement!.clientWidth + 1), 'the new-money table fits the screen');
+  await page.click('#tPlace summary h2');
   // Fees vs return: a teaser panel in the tools window; the calculator opens full screen on top.
   await page.evaluate(() => ((document.getElementById('tFee') as HTMLDetailsElement).open = true));
   ok(/^💸 Your fees run from .+ to .+\.$/.test(await txt('#fcTeaser')), 'the Fees vs return panel names your cheapest and priciest fee: ' + (await txt('#fcTeaser')));
@@ -626,7 +660,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   const grps = await page.$$eval('#hl .hgrp span:first-child', (e) => e.map((x) => x.textContent));
   ok(JSON.stringify(grps.slice(0, 5)) === JSON.stringify(['Study funds (1)', 'Funds and savings (2)', 'Trading accounts (2)', 'Bank (1)', 'Intel stocks (2)']) && grps[5]?.startsWith('Pension'), 'holdings are split into groups: ' + grps.join(', '));
   ok(await page.$eval('#hl details.hgd[data-g=bank]', (d) => !!d.querySelector('.g') && d.querySelector('.g')!.textContent!.includes('Checking')), 'rows sit under their group');
-  ok(govCalls === 3, 'official data: one request per database (Gemel-Net, Bituach-Net, Pensia-Net): ' + govCalls);
+  ok(govCalls - peerCalls === 3, 'official data: one request per database (Gemel-Net, Bituach-Net, Pensia-Net): ' + (govCalls - peerCalls));
   ok((await txt('#hl .g:has-text("Invest B")')).includes('5y avg 9.4% (official)'), 'a holding with a fund number uses the official 5-year average: ' + (await txt('#hl .g:has-text("Invest B") .lbl')));
   const bankG = '#hl details.hgd[data-g=bank]';
   await page.click(bankG + ' > summary');
