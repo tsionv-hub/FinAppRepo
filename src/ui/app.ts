@@ -6,18 +6,20 @@ import {
   buildParams, freeAt, freeCurve, freeMoney, goalOrder, monthAt, projectPension, resolveGoals, retirementYear,
   simulate, startFromDate, stepOf, taxOf, today, type FreeMoney, type Goal, type Params, type Scenario, type SimResult,
   type GoalResult, type Holding, type Loan, type Slot, type Snapshot, type StartMonth, type WhatIf, loanMonths, netReturn,
-  impliedReturn, returnBadge, officialBest, type ReturnBadge, type PensionFund, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split,
+  impliedReturn, returnBadge, officialBest, type ReturnBadge, type PensionFund, type Deposit, GROUPS, type Grant, shortName, exposure, included, type Split, DEFAULT_FUND_RET, goalStep,
 } from '../model';
 import { SheetsClient, SheetsError } from '../sheets/api';
 import { appendGoals, fromRows, loadSheet, MissingColumnError, saveDeposit, saveGrant, saveValue, saveReserve, saveRetirement, type LoadResult, type SheetData } from '../sheets/data';
-import { exampleOfficialRecords, exampleRows } from '../example';
+import { exampleOfficialRecords, examplePeerRecords, exampleRows } from '../example';
 import { initFeeCheck, renderFeeCheck } from './feecheck';
+import { initTools, renderTools } from './tools';
+import { fetchPeers, peersFrom } from '../official/peers';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
 import { parseDelta, type DeltaProduct } from '../import/delta';
 import { draftOf, planGoals, saveGoalsReview, changedFields, type GoalDraft } from '../sheets/goals';
 import { addHolding, defaultTax, formulaKeys, HOLDING_FIELDS, HOLDING_TYPES, removeHolding, saveHolding, type Field } from '../sheets/edit';
 import { applyOfficial, costParts, costTotal, fetchOfficial, fundIds, key as offKey, latest, lookupHoldings, lookupPension, dbFor } from '../official/gov';
-import type { Official } from '../model/types';
+import type { Official, RetPart } from '../model/types';
 import type { Rows } from '../model/parse';
 import type { Checklist } from '../sheets/validate';
 import { AuthError } from '../sheets/auth';
@@ -330,7 +332,7 @@ const period = (p: number) => new Date(Math.floor(p / 100), (p % 100) - 1, 1).to
 const DBNAME = { gemel: 'Gemel-Net', bituach: 'Bituach-Net', pensia: 'Pensia-Net' } as const;
 
 /** Official figures per track, and where the return used comes from (holding or pension fund popup). */
-function tracksSection(x: { db: 'gemel' | 'bituach' | 'pensia'; official?: { id: number; w: number; o: Official | null }[]; ret: number; retSheet?: number; feeYours: number | null; feeLabel: 'ofFee' | 'ofFeeP' }): string {
+function tracksSection(x: { db: 'gemel' | 'bituach' | 'pensia'; official?: { id: number; w: number; o: Official | null }[]; ret: number; retSheet?: number; blank?: boolean; feeYours: number | null; feeLabel: 'ofFee' | 'ofFeeP' }): string {
   const src = DBNAME[x.db];
   let body = sec(t('ofT', { s: src }));
   if (officialState === 'loading') return body + `<div class="dnote">${t('ofLoading')}</div>`;
@@ -343,17 +345,17 @@ function tracksSection(x: { db: 'gemel' | 'bituach' | 'pensia'; official?: { id:
       continue;
     }
     body += `<div class="oft"><b>${t('ofTrack', { n: id })}</b> · ${esc(o.name)}${share}${o.db !== x.db ? ' · ' + DBNAME[o.db] : ''}</div>`
-      + row(t('ofAvg5'), o.avg5 == null ? t('ofNo5', { r: pct(x.retSheet) }) : pct(o.avg5))
+      + row(t('ofAvg5'), o.avg5 != null ? pct(o.avg5) : x.blank ? t('ofNo5d', { r: pct(DEFAULT_FUND_RET) }) : t('ofNo5', { r: pct(x.retSheet) }))
       + row(t('ofAvg3'), pct(o.avg3)) + row(t('ofYtd', { d: period(o.period) }), pct(o.ytd))
       + row(t(x.feeLabel), pct(o.fee) + (x.feeYours != null ? ' · ' + t('ofYours', { f: pct(x.feeYours) }) : ''))
       + row(t('ofStocks'), pct(o.stocksPct, 1)) + row(t('ofAbroad'), pct(o.foreignPct, 1));
   }
-  return body + `<div class="dnote">${t(many ? 'ofNw' : 'ofN', { r: pct(x.ret), s: pct(x.retSheet) })}${deps.demo() ? ' ' + t('ofDemo') : ''}</div>`;
+  return body + `<div class="dnote">${t(many ? 'ofNw' : 'ofN', { r: pct(x.ret), s: pct(x.blank ? null : x.retSheet) })}${deps.demo() ? ' ' + t('ofDemo') : ''}</div>`;
 }
 
 function officialSection(h: Holding): string {
   if (!h.info?.fundNumber || !(h.group === 'study_fund' || h.group === 'fund')) return '';
-  return tracksSection({ db: dbFor(h), official: h.official, ret: h.ret, retSheet: h.retSheet, feeYours: h.info.managementFeePct, feeLabel: 'ofFee' });
+  return tracksSection({ db: dbFor(h), official: h.official, ret: h.ret, retSheet: h.retSheet, blank: h.retBlank, feeYours: h.info.managementFeePct, feeLabel: 'ofFee' });
 }
 
 /** expected_yearly_cost row(s): the total, and each fund's part when there are several. */
@@ -469,6 +471,10 @@ export function render(): void {
 
   overview(td.byType, d.holdings.filter((h) => included(h, p)));
   renderFeeCheck(d.holdings, d.pension);
+  renderTools({ holdings: d.holdings, pension: d.pension, factor: p.returnFactor, scenario: $<HTMLSelectElement>('sc').selectedOptions[0]?.textContent ?? '', inflation: p.inflationOn ? p.inflationRate : null, snaps: cache.snaps, pensionBal: pensionBalances,
+    cgTax: p.cgTax, incomeTax: p.incomeTax,
+    goals: cache.goals.filter((g) => !g.series).map((g) => ({ name: goalName(g.name, g.nameHe), months: goalStep(start, g) })).filter((g) => g.months > 0),
+    peers: (db, period) => (deps.demo() ? Promise.resolve(peersFrom(db, examplePeerRecords(db, period))) : fetchPeers(db, period)) });
 }
 
 /** Pie colour per holding type: a fixed slot per type, so a type keeps its colour whatever else is there. */
@@ -634,14 +640,14 @@ export function tmView(): void {
       const pre = x.b / infl;
       const post = (x.b - taxOf(h, x.b, x.d, p.cgTax, p.incomeTax)) / infl;
       const inc = h.type === 'Pension' ? false : h.type === 'Stocks (unvested)' ? p.countUnvested : h.include;
-      const meta = esc(ty(h.type)) + (h.synthetic ? ' · ' + t('avgr', { r: h.ret.toFixed(1) }) : ' · ' + t('r5') + ' ' + h.ret.toFixed(1) + '%' + (h.official?.some((x) => x.o?.avg5 != null) ? ' ' + t('ofMark') : ''))
+      const meta = esc(ty(h.type)) + (h.synthetic ? ' · ' + t('avgr', { r: h.ret.toFixed(1) }) : ' · ' + t('r5') + ' ' + h.ret.toFixed(1) + '%' + (h.official?.some((x) => x.o?.avg5 != null) ? ' ' + t('ofMark') : '') + noOff(h))
         + (h.vendor ? ' · ' + esc(h.vendor) : '') + (h.owner ? ' · ' + esc(h.owner) : '') + (inc ? '' : ' · ' + t('sepn'));
       return `<div class="g" data-h="${i}"><div class="gh"><div><b>${esc(h.synthetic ? t('sre') : h.name)}</b>${retPill(h)}<div class="lbl">${meta}</div></div><div><div>${t('legPre')} ${f(pre)}</div>${h.type === 'Pension' ? '' : `<div class="lbl">${t('legPost')} ${f(post)}</div>`}</div></div></div>`;
     });
   const pens = data.pension.map((fd, i) => {
     const bs = pensionBalances[i];
     const v = bs ? bs[Math.min(k, bs.length - 1)] : fd.balance;
-    return `<div class="g" data-pf="${i}"><div class="gh"><div><b>${esc(fd.name)}</b>${pensionPill(fd)}<div class="lbl">${esc(ty('Pension'))}${fd.owner ? ' · ' + esc(fd.owner) : ''}</div></div><div><div>${t('legPre')} ${f(v / infl)}</div></div></div></div>`;
+    return `<div class="g" data-pf="${i}"><div class="gh"><div><b>${esc(fd.name)}</b>${pensionPill(fd)}<div class="lbl">${esc(ty('Pension'))}${fd.owner ? ' · ' + esc(fd.owner) : ''}${noOff(fd)}</div></div><div><div>${t('legPre')} ${f(v / infl)}</div></div></div></div>`;
   });
   $('hsT').textContent = t('hold') + ' (' + (rows.length + pens.length) + ')';
   $('hsK').textContent = k === 0 ? t('atToday') : dateAt(k, 'short');
@@ -725,7 +731,7 @@ function retView(goals: Goal[], r: SimResult, fm: FreeMoney): void {
 /** 🤔 on each panel: a short explanation. */
 const PANEL_HELP: Record<string, [Parameters<typeof t>[0], Parameters<typeof t>[0]]> = {
   today: ['todayT', 'hToday'], proj: ['proj', 'hProj'], goals: ['goals', 'hGoals'],
-  ret: ['erg', 'hRet'], loans: ['lnPanel', 'hLoans'], pen: ['pen', 'hPen'], hold: ['hold', 'hHold'], ass: ['assum', 'hAss'], fee: ['fcT', 'hFee'],
+  ret: ['erg', 'hRet'], loans: ['lnPanel', 'hLoans'], pen: ['pen', 'hPen'], hold: ['hold', 'hHold'], ass: ['assum', 'hAss'], fee: ['fcT', 'hFee'], tproj: ['tpT', 'hTproj'], tfees: ['tfT', 'hTfees'], tfind: ['tkT', 'hTfind'], tplace: ['tnT', 'hTplace'],
 };
 
 function panelHelp(key: string): void {
@@ -867,6 +873,23 @@ function renderSoon(): void {
 
 // ---------- detail popups ----------
 
+/** The "no official return data" hint: the return (or part of it) is DEFAULT_FUND_RET. Not while official data is loading. */
+const noOff = (x: { noRet?: boolean }) => (x.noRet && officialState !== 'loading' ? ` · <span class="bad">${t('noOff')}</span>` : '');
+/** Left-to-right inside Hebrew text. */
+const ltr = (s: string) => `⁦${s}⁩`;
+const SRC = { avg5: 'srcAvg5', sheet: 'srcSheet', default: 'srcDef' } as const;
+/** The return used, with its working: each track's % (and source) × share, or the single figure and its source. */
+function retCalc(r: number, parts: RetPart[] | undefined, blankCell?: boolean, synthetic?: boolean): string {
+  if (synthetic) return pct(r);
+  if (!parts?.length) return ltr(pct(r)) + ` <span class="lbl">(${t(blankCell ? 'srcDef' : 'srcSheet')})</span>`;
+  if (parts.length === 1) return ltr(pct(r)) + ` <span class="lbl">(${t(SRC[parts[0].src])})</span>`;
+  const terms = parts.map((x) => `${pct(x.v)} <span class="lbl">(${t(SRC[x.src])})</span> × ${Math.round(x.w * 100)}%`);
+  return ltr(terms.join(' + ') + ' = <b>' + pct(r) + '</b>');
+}
+/** The projection's yearly return: return × scenario factor − your fee. */
+function effCalc(r: number, factor: number, fee: number, net: number): string {
+  return ltr(`${pct(r)} × ${+factor.toFixed(3)} − ${pct(fee)} = <b>${pct(net)}</b>`);
+}
 const pct = (v: number | null | undefined, d = 2) => (v == null ? '–' : v.toFixed(d).replace(/\.?0+$/, '') + '%');
 const row = (label: string, value: string) => `<div class="dr"><span>${label}</span><span>${value}</span></div>`;
 const sec = (title: string) => `<div class="dsec">${title}</div>`;
@@ -902,7 +925,7 @@ function holdingDetails(x: Slot): void {
     body += sec(t('dAt', { d: dateAt(curK, 'long') })) + valueLines(x, infl, p);
   }
   body += sec(t('dRT'))
-    + row(t('dRet'), pct(h.ret)) + row(t('dEff', { s: scen }), pct(netReturn(h, p.returnFactor)))
+    + row(t('dRet'), retCalc(h.ret, h.retParts, h.retBlank, h.synthetic)) + row(t('dEff', { s: scen }), effCalc(h.ret, p.returnFactor, h.feePct ?? 0, netReturn(h, p.returnFactor)))
     + row(t('dTaxT'), taxName) + row(t('dInTot'), yn(inc)) + row(t('dSpendable'), yn(inc && h.type !== 'Stocks (unvested)'));
   if (i) {
     body += sec(t('dSheet'));
@@ -1211,10 +1234,10 @@ function pensionDetails(idx: number): void {
   const S = data.settings;
   const w = whatIf();
   let body = sec(t('dToday')) + row(t('dBal'), f(fd.balance)) + row(t('dMDep'), f(fd.monthlyDeposit))
-    + row(t('dDepF'), pct(fd.depositFeePct)) + row(t('dAccF'), pct(fd.accumulationFeePct)) + row(t('dYRet'), pct(fd.returnPct))
+    + row(t('dDepF'), pct(fd.depositFeePct)) + row(t('dAccF'), pct(fd.accumulationFeePct)) + row(t('dYRet'), retCalc(fd.returnPct, fd.retParts, fd.returnBlank))
     + costRows(fd.expectedCost)
     + row(t('dCoef'), String(fd.coefficient)) + row(t('dStops'), yn(fd.stopsAtEarlyRetirement));
-  if (fd.fundNumber && fundIds(fd.fundNumber).length) body += tracksSection({ db: 'pensia', official: fd.official, ret: fd.returnPct, retSheet: fd.returnSheet, feeYours: fd.accumulationFeePct, feeLabel: 'ofFeeP' });
+  if (fd.fundNumber && fundIds(fd.fundNumber).length) body += tracksSection({ db: 'pensia', official: fd.official, ret: fd.returnPct, retSheet: fd.returnSheet, blank: fd.returnBlank, feeYours: fd.accumulationFeePct, feeLabel: 'ofFeeP' });
   if (bs) {
     const kEnd = bs.length - 1;
     const inf = (k: number) => (w.inflationOn ? Math.pow(1 + w.inflationRatePct / 100, k / 12) : 1);
@@ -1482,6 +1505,7 @@ export function initApp(d: AppDeps): void {
   $('sv').addEventListener('click', saveGoals);
   $('grv').addEventListener('click', () => goalsReview());
   initFeeCheck();
+  initTools();
   $('rb').addEventListener('click', saveRes);
   $('rb2').addEventListener('click', saveRet);
   $('reload').addEventListener('click', load);

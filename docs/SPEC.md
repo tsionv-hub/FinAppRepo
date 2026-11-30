@@ -28,7 +28,7 @@ id, name, vendor, account_number, owner, type, investment_style, investment_trac
 - `type`: Study fund, Investment fund, Savings plan, Brokerage, Cash, Stocks, Stocks (unvested). Pension is not in this tab.
 - `tax_type`: none, capital_gain, income (blank = none). `include_in_total`: 1/0 (blank = 1).
 - Value ILS = current_amount × FX of currency. Deposited ILS = deposited_amount × FX; blank = value (gain 0).
-- **The return used** is the official 5-year average when the holding has a fund number with one (12.12), else `return_5y_avg_pct` (blank = 0). In both cases it is before the personal management fee, so the projection uses return × scenario factor − `management_fee_pct` (12.17).
+- **The return used** is the official 5-year average when the holding has a fund number with one (12.12), else `return_5y_avg_pct` (an estimate); together this is the **best 5-year return** (v1.39); a blank cell means "no figure of my own" and uses 6% for funds (0% for cash and stocks), flagged "no official return data" (v1.35). In both cases it is before the personal management fee, so the projection uses return × scenario factor − `management_fee_pct` (12.17).
 - Stock rows: current_amount is a sheet formula quantity × GOOGLEFINANCE(ticker,"price"); the app only reads numbers and never calls a market API.
 - Never display or log full account numbers; the app does not need them.
 
@@ -186,7 +186,7 @@ The projection is unchanged: vesting still uses the Settings vesting values. Gro
 ### 12.12 Official fund data (v1.15)
 For study_fund and fund holdings with a `fund_number`, the app reads the latest month for each number from data.gov.il, which sends CORS `*`. It queries `datastore_search` on the "2024–today" resources: Bituach-Net (`c6c62cc7-…`) for type `Savings plan`, Gemel-Net (`a30dcbea-…`) for everything else. There is one request per database, filtering on `FUND_ID` (list) and sorting by `REPORT_PERIOD` descending. Fund IDs repeat across the two databases, so the database comes from the holding type. A policy can invest through another company's provident fund: a policy track not found in Bituach-Net is looked up in Gemel-Net in the same Gemel-Net request (v1.15.1).
 
-`fund_number` may hold several numbers. The holding is then split evenly between the tracks: return = mean over tracks of (official `AVG_ANNUAL_YIELD_TRAILING_5YRS`, or the sheet's `return_5y_avg_pct` when a track has none or is not found). That return replaces `ret` for the projection, and the Stock reinvestment average is recomputed from it. Fees are never taken from official data; the sheet's fees are kept, because personal fees are usually lower.
+`fund_number` may hold several numbers. The holding is then split evenly between the tracks: return = mean over tracks of (official `AVG_ANNUAL_YIELD_TRAILING_5YRS`, else `AVG_ANNUAL_YIELD_TRAILING_3YRS`, else the sheet's `return_5y_avg_pct`, else 6% when that cell is blank). That return replaces `ret` for the projection, and the Stock reinvestment average is recomputed from it. Fees are never taken from official data; the sheet's fees are kept, because personal fees are usually lower.
 
 The popup shows per track: name, 5-year and 3-year yearly averages, year to date (with month), the fund's average fee next to the user's, and stock and abroad exposure as a percent of assets. The panel marks such returns "(official)".
 
@@ -259,7 +259,7 @@ A holding with deposits in the Deposits tab shows its own yearly return so far n
 - The Intel shares' whole value is taxed at the marginal rate. Under section 102 the growth after the grant would be capital gain.
 - Withdrawals are proportional, not the most tax-efficient order.
 - An investment provident fund taken as an annuity after 60 is tax free; the model treats it as a lump-sum sale.
-- Projected returns: a fund with no official 5-year figure (a track under 5 years old) uses `return_5y_avg_pct`, not its 1–3-year history, which would overstate long-term growth.
+- Projected returns: a fund with no official 5-year figure (a track under 5 years old) uses the sheet's estimate (`return_5y_avg_pct`), not its 1–3-year history, which would overstate long-term growth (v1.39; v1.35–1.38 used the 3-year average).
 
 ### 12.18 Inflation on by default; tax document (v1.22)
 - **Inflation:** the app always starts with inflation on, whatever `inflation_enabled` says (blank now also means on). Turning it off opens a dialog that explains why: savings look bigger, pension tax is too high, and capital gains are taxed in full. It offers "Keep it on" as the main button and "Turn off anyway". Turning it back on is one tap. Off is a what-if for the session and is never saved.
@@ -295,7 +295,7 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 **v1.28 (Delta report import):**
 - Holdings panel: **📄 Import Delta report** picks a PDF. The PDF is read **on the device** with pdf.js (`src/import/pdf.ts`, loaded only when used and not kept in the offline cache); nothing is uploaded. A locked PDF asks for its password (Delta's: the last 4 digits of the ID number) and asks again if it's wrong.
 - Parsing (`src/import/delta.ts`, pure, from positioned text): summary pages ("ריכוז מוצרים" and its continuation pages, found by their "שם מסלול" / "מס' פוליסה" headers) give each product's account number (even when it wraps over two lines), status, balance, as-of month, and per track the amount and stock / foreign currency / abroad exposure; detail pages ("פירוט מוצר") give balance, as-of month, deposit and balance fees, deposits this year, managing company, and per track the official track number and returns. They are joined by account number (digits only), and tracks by name (or order).
-- Proposals (`src/import/proposals.ts`): each product is matched to a Holdings or Pension row by `account_number` (digits only). Proposed, only when different: Holdings `current_amount` (ILS holdings only), `deposit_fee_pct`, `management_fee_pct`, `return_5y_avg_pct` (weighted by track amounts), `fund_number` (one track → its number; several → `(number,share%)` with whole shares adding to 100) and `last_updated` (end of the as-of month, with a balance change); Pension `current_amount_ILS`, `deposit_fee_pct`, `accumulation_fee_pct`, `fund_number`. Two kinds start **unticked** with a warning: a fee that drops to exactly 0% (usually not reported), and track numbers of insurance policies (the insurer's own numbers may not be the official fund number).
+- Proposals (`src/import/proposals.ts`): each product is matched to a Holdings or Pension row by `account_number` (digits only). Proposed, only when different: Holdings `current_amount` (ILS holdings only), `deposit_fee_pct`, `management_fee_pct`, `return_5y_avg_pct` (weighted by track amounts; only for a row with no fund number and a report with no track numbers, since v1.35), `fund_number` (one track → its number; several → `(number,share%)` with whole shares adding to 100) and `last_updated` (end of the as-of month, with a balance change); Pension `current_amount_ILS`, `deposit_fee_pct`, `accumulation_fee_pct`, `fund_number`. Two kinds start **unticked** with a warning: a fee that drops to exactly 0% (usually not reported), and track numbers of insurance policies (the insurer's own numbers may not be the official fund number).
 - Review window: grouped by holding (sheet name, tab, last 4 digits, status; "end of term" is flagged), each change "old → new" with a tick box; Select all / none; funds already up to date; funds in the report with money but not in the sheet (to add by hand); empty accounts skipped. **Write N selected changes** writes only the ticked cells in one request, never a formula cell (those are listed as not written), then reloads. Example mode can't write.
 - Not covered by Delta reports: brokerage accounts, bank accounts and stock plans.
 
@@ -325,6 +325,82 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 **v1.33 (Pill: pension funds, newer tracks):**
 - Pension funds in the Holdings panel now have the pill too, from their official Pensia-Net figure (they have no deposits).
 - The official figure falls back by period (`officialBest`): the 5-year yearly average, else the 3-year, else the return since January, so funds on new tracks still get a figure. For a fund split between tracks, the longest period every track has, weighted by share (if none covers all, the period covering the most weight). The pill says which: "5y avg", "3y avg" or "since Jan", and its tooltip says why a shorter period is shown.
+
+**v1.35 (Official returns first; blank return cells):**
+- A blank `return_5y_avg_pct` (Holdings) or `yearly_return_pct` (Pension) no longer means 0%: it means "no figure of my own". Funds (study funds, investment funds, savings plans, brokerage, pension) then use `DEFAULT_FUND_RET` = 6%; cash and stocks use 0% as before.
+- The projection's per-track chain (`applyOfficial`): official 5-year average → official 3-year average → the sheet's figure → 6% (v1.39 dropped the 3-year step). The year-to-date figure is used by the pill only.
+- Any part of a return taken from the 6% default shows "no official return data" on the holding or pension fund in the Holdings panel (not while official data is loading).
+- Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
+- So the sheet's return cells can be left blank wherever official data exists.
+
+**v1.41.1:** Where to put new money leaves out study funds (the owner already deposits the yearly maximum), and its Once / Every month buttons get their own line, so nothing overlaps on a narrow phone. Better track finder: each card's first line shows the money in that track (the holding's value × the track's share).
+
+**v1.41 (Better track finder; Where to put new money):** two new panels in 🧰 Supporting tools.
+- 🔍 **Better track finder** (`src/official/peers.ts`). On opening, it fetches one month (your tracks' latest) of *every* track in each database you use: one request per database, filtered by `REPORT_PERIOD`, cached for the visit. Example mode uses made-up peers (`examplePeerRecords`) and fetches nothing.
+  - Each official track you hold (holdings and pension) is ranked among tracks of the same kind (`trackKind`, age band included) in the same kind of fund. For gemel and policies that is the official `FUND_CLASSIFICATION`; for pension, comprehensive or general.
+  - Tracks under ₪20M are left out, except your own. Ranking is by the official 5-year average, or the 3-year one for a younger track; with neither, or fewer than 3 peers, the track isn't ranked and a note says how many.
+  - Each card shows:
+    - the rank ("#7 of 22 stocks tracks in study funds"), with a 🟢 top quarter / 🟡 middle / 🔴 bottom quarter chip;
+    - a bar from worst to best, with the median and yours;
+    - the fee members pay there, the peers' median fee, and your own fee;
+    - the best 3 alternatives.
+  - Weakest first.
+- ➕ **Where to put new money** (`placeMoney` in `src/model/newmoney.ts`). An amount, once or every month, for N years; the years can be set from a goal's due date. Each fund or brokerage holding with a balance:
+  - grows at its projection return (best 5-year return × scenario − fee), after the deposit fee in the sheet;
+  - pays tax at the end: capital gains on the gain over what was paid in (income tax for `income`, none for `none`);
+  - is ranked by what you keep, with the winner, what each loses against it, and a note per holding type (study fund ceiling and 6-year rule, provident fund ceiling and tax-free pension at 60, brokerage trading fees, policy exit terms).
+  - Cash, stock grants and pension are left out.
+
+**v1.40.1 (Fees per holding fits a phone):** three columns instead of four: the holding (name, balance, expected cost), the fee on balance (coloured) with the deposit fee under it, and ₪ a year. Fixed column widths, and long names without spaces wrap, so the table never scrolls sideways (checked down to 320px).
+
+**v1.40 (Holdings side by side: 0% lines and investment type):**
+- Lines whose best 5-year return is 0% (cash, stock grants at 0%) stay in the list but are never picked by **All**, **Funds** or the first view; tap one to show it.
+- Each line names its **investment type** (`kindsOf` in `src/model/kind.ts`), read in this order:
+  - from each official track name: stocks, general, bonds, S&P 500, index tracker, halachic, money market, age-based (with its band, e.g. ≤50);
+  - else from the track's stock share (≥85% stocks, ≥30% general, else bonds);
+  - else from the holding type (stock ETF, cash, single stock, track unknown).
+- Several kinds are joined with +.
+
+**v1.39 (Best 5-year return):** one definition, used by the projection and every tool:
+- Per track: the **official 5-year average** (Gemel-Net, Bituach-Net, Pensia-Net); else the sheet's `return_5y_avg_pct`, now treated as an **estimate**; else **6%**, flagged "no official return data". Weighted by track share.
+- The 3-year figure is no longer used for planning. It stays in the return pill.
+- Where it comes from (`bestSource` in `src/official/gov.ts`): 🏛️ official, 🏛️✏️ official + estimate, ✏️ estimate, ⚪ default.
+  - Holdings side by side: shown on each line and in the worked example.
+  - Fees vs return: shown under each side's return while it is the picked holding's own figure.
+- The details popup row is named "Best 5-year return"; the edit form's field is "Estimated 5-year return".
+- Sheet estimates (owner's data, not in the repo) come from official peers: the average official 5-year return of tracks of the same kind (stock, age-based, global index) at other companies.
+
+**v1.38 (Holdings side by side: methods and explanation):**
+- **Method** (applies to every line):
+  - 🌱 *Growth only* (default): today's balance × (1 + r)^N, nothing added or taken out.
+  - 🗓️ *As in your projection*: each holding's balance from the main simulation, sampled yearly, with savings, deposits, goal and retirement withdrawals, and Intel sales. Pension funds use the pension panel's projection. The chart stops where the projection ends.
+- **Return** (growth only):
+  - *Scenario, after fees*: return × scenario factor − fee, as the projection uses; pension: return − fee on balance.
+  - *Full, after fees*: return − fee.
+  - *Before fees*: return.
+- **🧮 How it's calculated**: the formula for the chosen method and return, worked through with the top shown line's own numbers, plus the inflation step when inflation is on.
+
+**v1.37 (Supporting tools window):** a **🧰 Supporting tools** button at the end of the main screen opens a full-screen window of tool panels (`#toolsDlg`, `src/ui/tools.ts`). New tools go here, not on the main screen.
+- ⚖️ **Fees vs return** moved here from the main screen (teaser + the full-screen calculator from v1.36).
+- 📈 **Holdings side by side:** one line per holding and pension fund, each growing from today's balance at the return the projection uses (holdings: return × scenario factor − fee; pension: return − accumulation fee). There are no deposits, withdrawals or goals, so the lines compare. Inflation-adjusted when the app is.
+  - "From ₪100K" starts every line at ₪100K.
+  - Horizon 10, 20 or 30 years.
+  - The list below is the legend, sorted by yearly return, highest first (v1.40.2; before, by end value): tap a name to show or hide its line, plus Funds / All / None.
+  - Starts from ₪100K by default (v1.40.2).
+  - Cash and stocks start hidden.
+  - Touch or hover for any year.
+- 🏷️ **Fees per holding:** a table, priciest first, with each holding's fee on balance (coloured: up to 0.3% green, to 0.7% amber, above red), fee on deposits, and ₪ a year (today's balance × fee on balance; pension funds also add a year of monthly deposits × deposit fee). The expected yearly cost, when known, sits under the name.
+  - Totals: ₪ a year, and the balance-weighted average fee.
+  - Cash and stock grants are left out.
+
+**v1.36 (Fees vs return, full screen):** the panel is now a teaser (your cheapest and priciest fee) with a **⚖️ Open the fee check** button; the calculator opens in its own full-screen window (`#fcDlg`; a centred 760px window on wide screens), in numbered steps:
+1. 🥊 Pick the two contenders (A and B, with ⇅ Swap).
+2. 💰 Your money and time (amount, monthly deposit, a years slider with a number box).
+- The verdict card is about the pricier side: ✅ worth its extra fee, ❌ isn't, 🤝 tie, or 🏆 when both charge the same. It gives the shekel gap after N years and why.
+- Below it: the end-value tiles and 💸 fees paid over the years for A and B (`feesPaid` in `src/model/feecheck.ts`: each month the fee's share of that month's growth).
+3. 🎯 The break-even rule, with a meter: what the pricier side needs before fees against what it earns, and how far short it is (or how much it has to spare).
+- Quick what-ifs: 🤝 same return before fees, 🎯 exactly break even, ↺ back to the holdings' numbers.
+- Then 📈 the growth chart (touch or hover), 🗺️ the break-even map, 🧮 the extra-fee table (the row nearest your fee gap is marked "≈ yours"), and ⚠️ the caveats as a list.
 
 **v1.34 (Fees vs return panel):** a new panel, ⚖️ **Fees vs return**, in "Your money & goals" after Loans (`src/ui/feecheck.ts`, maths in `src/model/feecheck.ts`). Pick A and B from your holdings and pension funds (cash left out) or "My own numbers"; a pick fills in its return before fees (the figure the projection uses), its management fee (accumulation fee for a pension fund) and, for A (or B when A is your own), the amount. Every number can then be changed; the pick stays selected. It starts with the cheapest holding as A and the priciest as B. Shown: net returns, the verdict, the break-even return (A's return plus B's extra fee), both end values and the difference, a growth chart with the gap shaded (hover for any year), a break-even map with your point, and the cost of +0.1% to +1% a year in fees after 10, 20 and 30 years. Monthly compounding with deposits at each month's end. Tax and a pension fund's fee on deposits are not included. Nothing is saved or written to the sheet.
 

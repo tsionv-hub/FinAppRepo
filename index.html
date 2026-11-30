@@ -119,31 +119,6 @@
 </details><div class="lbl" id="gm" style="margin:-6px 4px 12px"></div>
 
 <details class="card" id="lnCard" hidden><summary><span class="ttl"><span class="pi">🏦</span><h2 id="lnS"></h2></span><span class="big bad sumr" id="lnTot"></span><button type="button" class="hq" data-help="loans" aria-label="?">🤔</button></summary><div id="lnl"></div><div class="lbl" style="margin-top:8px" data-t="lnPanelN"></div></details>
-<details class="card" id="pFee"><summary><span class="ttl"><span class="pi">⚖️</span><h2 data-t="fcT"></h2></span><button type="button" class="hq" data-help="fee" aria-label="?">🤔</button></summary>
-<p class="lbl fclede" data-t="fcLede"></p>
-<div class="fcsides">
-<div class="fcside a"><label for="fcA"><i class="sw c1"></i> <span data-t="fcSideA"></span></label><select id="fcA"></select>
-<div class="row"><div><label for="fcRA" data-t="fcRet"></label><input type="number" id="fcRA" step="0.1"></div><div><label for="fcFA" data-t="fcFee"></label><input type="number" id="fcFA" step="0.01" min="0"></div></div>
-<div class="lbl"><span data-t="fcNet"></span> <b id="fcNetA"></b></div></div>
-<div class="fcside b"><label for="fcB"><i class="sw c2"></i> <span data-t="fcSideB"></span></label><select id="fcB"></select>
-<div class="row"><div><label for="fcRB" data-t="fcRet"></label><input type="number" id="fcRB" step="0.1"></div><div><label for="fcFB" data-t="fcFee"></label><input type="number" id="fcFB" step="0.01" min="0"></div></div>
-<div class="lbl"><span data-t="fcNet"></span> <b id="fcNetB"></b></div></div>
-</div>
-<div class="row fcmoney"><div><label for="fcAmt" data-t="fcAmt"></label><input type="number" id="fcAmt" inputmode="numeric" step="1000" min="0"></div><div><label for="fcDep" data-t="fcDep"></label><input type="number" id="fcDep" inputmode="numeric" step="100" min="0" value="0"></div><div><label for="fcYrs" data-t="fcYrs"></label><input type="number" id="fcYrs" inputmode="numeric" min="1" max="50" value="20"></div></div>
-<p class="fcverdict" id="fcVerdict" aria-live="polite"></p>
-<div class="fcrule" id="fcRule"></div>
-<div class="today-stats fctiles"><span class="stat"><span class="lbl" id="fcTAk"></span><b id="fcTA"></b></span><span class="stat"><span class="lbl" id="fcTBk"></span><b id="fcTB"></b></span><span class="stat"><span class="lbl" data-t="fcDiff"></span><b id="fcTD" class="v"></b></span></div>
-<div class="addh2" data-t="fcGrowT"></div>
-<div class="fcwrap"><div class="fcchart" id="fcC1"></div><div class="fctip" id="fcTip" hidden></div></div>
-<div class="leg"><span><i class="sw c1"></i>A</span><span><i class="sw c2"></i>B</span><span data-t="fcShade"></span></div>
-<div class="addh2" data-t="fcMapT"></div>
-<div class="fcchart" id="fcC2"></div>
-<p class="dnote" data-t="fcMapN"></p>
-<div class="addh2" data-t="fcTblT"></div>
-<div class="fctw"><table class="fctbl" id="fcTbl"></table></div>
-<p class="dnote" id="fcTblN"></p>
-<p class="dnote" data-t="fcCaveat"></p>
-</details>
 
 <div class="grp" data-t="gRetire"></div>
 <details class="card" id="pRet"><summary><span class="ttl"><span class="pi">🏖️</span><h2 data-t="erg"></h2></span><span class="sumr" id="retK"></span><button type="button" class="hq" data-help="ret" aria-label="?">🤔</button></summary>
@@ -175,9 +150,90 @@
 <label class="chk"><input type="checkbox" id="uv" checked><span data-t="uvc"></span></label>
 <div class="lbl" style="margin-top:8px" data-t="whatif"></div></details>
 
+<button type="button" class="toolsbtn" id="toolsBtn">🧰 <span data-t="tlBtn"></span></button>
 <div class="foot" id="foot"><button class="s" id="chgSheet" data-t="chg"></button><button class="s" id="tplBtn2" data-t="tpl"></button><button class="s" id="signOut" data-t="out"></button><button class="s" id="forget" data-t="forget"></button></div>
 </div>
 <dialog id="dlg" aria-labelledby="dlgT"><div class="dh"><h2 id="dlgT"></h2><button class="s" id="dlgX" data-t="close"></button></div><div id="dlgB"></div></dialog>
+<dialog id="toolsDlg" class="fsdlg" aria-labelledby="toolsT"><div class="fchead"><h2 id="toolsT">🧰 <span data-t="tlT"></span></h2><button class="s" id="toolsX" data-t="close"></button></div>
+<div class="fcbody">
+<p class="fcintro" data-t="tlIntro"></p>
+<details class="card" id="tFee"><summary><span class="ttl"><span class="pi">⚖️</span><h2 data-t="fcT"></h2></span><button type="button" class="hq" data-help="fee" aria-label="?">🤔</button></summary>
+<p class="lbl fclede" data-t="fcLede"></p>
+<p class="fcteaser" id="fcTeaser"></p>
+<button type="button" class="fcopen" id="fcOpen">⚖️ <span data-t="fcOpen"></span></button>
+</details>
+<details class="card" id="tProj"><summary><span class="ttl"><span class="pi">📈</span><h2 data-t="tpT"></h2></span><button type="button" class="hq" data-help="tproj" aria-label="?">🤔</button></summary>
+<p class="lbl" data-t="tpLede"></p>
+<div class="tpbar"><div class="tpseg" role="group"><button type="button" class="s" id="tpAbs" data-t="tpAbsB"></button><button type="button" class="s" id="tpNorm" data-t="tpNormB"></button></div>
+<div class="tpseg" id="tpYrs" role="group"><button type="button" class="s" data-y="10">10</button><button type="button" class="s" data-y="20">20</button><button type="button" class="s" data-y="30">30</button><span class="lbl" data-t="tpYrsL"></span></div></div>
+<div class="tpbar"><span class="lbl" data-t="tpMethL"></span><div class="tpseg" id="tpMeth" role="group"><button type="button" class="s" data-m="growth" data-t="tpMGrow"></button><button type="button" class="s" data-m="proj" data-t="tpMProj"></button></div></div>
+<div class="tpbar" id="tpBasisW"><span class="lbl" data-t="tpBasisL"></span><div class="tpseg wrap" id="tpBasis" role="group"><button type="button" class="s" data-b="scen" data-t="tpBScen"></button><button type="button" class="s" data-b="full" data-t="tpBFull"></button><button type="button" class="s" data-b="gross" data-t="tpBGross"></button></div></div>
+<div class="fcwrap"><div class="fcchart" id="tpChart"></div><div class="fctip" id="tpTip" hidden></div></div>
+<p class="dnote" id="tpNote"></p>
+<details class="tpcalc"><summary data-t="tcT"></summary><div id="tpCalc"></div></details>
+<div class="tphead"><span class="lbl" id="tpCount"></span><span class="tpq"><button type="button" class="s" id="tpFunds" data-t="tpFundsB"></button><button type="button" class="s" id="tpAll" data-t="tpAllB"></button><button type="button" class="s" id="tpNoneB" data-t="tpNoneB2"></button></span></div>
+<div class="tplist" id="tpList"></div>
+<p class="dnote" id="tpSrc"></p>
+</details>
+<details class="card" id="tFees"><summary><span class="ttl"><span class="pi">🏷️</span><h2 data-t="tfT"></h2></span><button type="button" class="hq" data-help="tfees" aria-label="?">🤔</button></summary>
+<p class="lbl" data-t="tfLede"></p>
+<div class="today-stats" id="tfTiles"></div>
+<div class="fctw"><table class="fctbl tftbl" id="tfTbl"></table></div>
+<p class="dnote" data-t="tfNote"></p>
+</details>
+<details class="card" id="tFind"><summary><span class="ttl"><span class="pi">🔍</span><h2 data-t="tkT"></h2></span><button type="button" class="hq" data-help="tfind" aria-label="?">🤔</button></summary>
+<p class="lbl" data-t="tkLede"></p>
+<div id="tkBody"></div>
+<p class="dnote" data-t="tkNote"></p>
+</details>
+<details class="card" id="tPlace"><summary><span class="ttl"><span class="pi">➕</span><h2 data-t="tnT"></h2></span><button type="button" class="hq" data-help="tplace" aria-label="?">🤔</button></summary>
+<p class="lbl" data-t="tnLede"></p>
+<div class="tnamt"><label for="tnAmt" data-t="tnAmt"></label><input type="number" id="tnAmt" inputmode="numeric" step="1000" min="0" value="10000">
+<div class="tpseg wrap" id="tnHow" role="group" aria-label="How"><button type="button" class="s" data-h="once" data-t="tnOnce"></button><button type="button" class="s" data-h="monthly" data-t="tnMonthly"></button></div></div>
+<div class="row" style="margin-top:8px"><div><label for="tnGoal" data-t="tnGoalL"></label><select id="tnGoal"></select></div><div><label for="tnYrs" data-t="tnYrsL"></label><input type="number" id="tnYrs" inputmode="numeric" min="1" max="50" value="10"></div></div>
+<div id="tnRes"></div>
+<p class="dnote" id="tnNote"></p>
+</details>
+<p class="dnote tlmore" data-t="tlMore"></p>
+</div></dialog>
+<dialog id="fcDlg" class="fsdlg" aria-labelledby="fcDlgT"><div class="fchead"><h2 id="fcDlgT">⚖️ <span data-t="fcT"></span></h2><button class="s" id="fcX" data-t="close"></button></div>
+<div class="fcbody">
+<p class="fcintro" data-t="fcIntro"></p>
+<section class="fcstep"><h3><span class="fcn">1</span> 🥊 <span data-t="fcStep1"></span></h3>
+<div class="fcsides">
+<div class="fcside a"><label for="fcA"><i class="sw c1"></i> <span data-t="fcSideA"></span></label><select id="fcA"></select>
+<div class="row"><div><label for="fcRA">📈 <span data-t="fcRet"></span></label><input type="number" id="fcRA" step="0.1" inputmode="decimal"></div><div><label for="fcFA">🏷️ <span data-t="fcFee"></span></label><input type="number" id="fcFA" step="0.01" min="0" inputmode="decimal"></div></div>
+<div class="fcsrc" id="fcSrcA"></div><div class="fcnet"><span data-t="fcNet"></span> <b id="fcNetA"></b></div></div>
+<button type="button" class="s fcswap" id="fcSwap" data-t="fcSwap"></button>
+<div class="fcside b"><label for="fcB"><i class="sw c2"></i> <span data-t="fcSideB"></span></label><select id="fcB"></select>
+<div class="row"><div><label for="fcRB">📈 <span data-t="fcRet"></span></label><input type="number" id="fcRB" step="0.1" inputmode="decimal"></div><div><label for="fcFB">🏷️ <span data-t="fcFee"></span></label><input type="number" id="fcFB" step="0.01" min="0" inputmode="decimal"></div></div>
+<div class="fcsrc" id="fcSrcB"></div><div class="fcnet"><span data-t="fcNet"></span> <b id="fcNetB"></b></div></div>
+</div></section>
+<section class="fcstep"><h3><span class="fcn">2</span> 💰 <span data-t="fcStep2"></span></h3>
+<div class="row"><div><label for="fcAmt" data-t="fcAmt"></label><input type="number" id="fcAmt" inputmode="numeric" step="1000" min="0"></div><div><label for="fcDep" data-t="fcDep"></label><input type="number" id="fcDep" inputmode="numeric" step="100" min="0" value="0"></div></div>
+<div class="fcyrs"><label id="fcYrsL" for="fcYrs">⏳ <span data-t="fcYrs"></span></label><input type="range" id="fcYrsR" min="1" max="40" value="20" aria-labelledby="fcYrsL"><input type="number" id="fcYrs" inputmode="numeric" min="1" max="50" value="20"></div>
+</section>
+<section class="fcres" id="fcRes" aria-live="polite"><div class="fcemo" id="fcEmo"></div><div><div class="fcverdict" id="fcVerdict"></div><div class="fcvsub" id="fcVsub"></div></div></section>
+<div class="today-stats fctiles"><span class="stat"><span class="lbl" id="fcTAk"></span><b id="fcTA"></b></span><span class="stat"><span class="lbl" id="fcTBk"></span><b id="fcTB"></b></span><span class="stat"><span class="lbl" data-t="fcDiff"></span><b id="fcTD" class="v"></b></span></div>
+<div class="fcpaid" id="fcPaid"></div>
+<section class="fcstep"><h3><span class="fcn">3</span> 🎯 <span data-t="fcBEt"></span></h3>
+<div class="fcrule" id="fcRule"></div>
+<div class="fcmeter" id="fcMeter"></div>
+<div class="fcchips"><span class="lbl" data-t="fcTryN"></span><button type="button" class="s" id="fcTryTie" data-t="fcTryTie"></button><button type="button" class="s" id="fcTryBE" data-t="fcTryBE"></button><button type="button" class="s" id="fcTryReset" data-t="fcTryReset"></button></div>
+</section>
+<section class="fcstep"><h3>📈 <span data-t="fcGrowT"></span></h3>
+<div class="fcwrap"><div class="fcchart" id="fcC1"></div><div class="fctip" id="fcTip" hidden></div></div>
+<div class="leg"><span><i class="sw c1"></i>A</span><span><i class="sw c2"></i>B</span><span data-t="fcShade"></span></div>
+<p class="dnote" data-t="fcTouch"></p></section>
+<section class="fcstep"><h3>🗺️ <span data-t="fcMapT"></span></h3>
+<div class="fcchart" id="fcC2"></div>
+<p class="dnote" data-t="fcMapN"></p></section>
+<section class="fcstep"><h3>🧮 <span data-t="fcTblT"></span></h3>
+<div class="fctw"><table class="fctbl" id="fcTbl"></table></div>
+<p class="dnote" id="fcTblN"></p></section>
+<section class="fcstep fckeep"><h3>⚠️ <span data-t="fcKeep"></span></h3>
+<ul><li data-t="fcK1"></li><li data-t="fcK2"></li><li data-t="fcK3"></li><li data-t="fcK4"></li><li data-t="fcK5"></li></ul></section>
+</div></dialog>
 <button class="ai-fab" id="aiBtn" hidden data-t="aiBtn"></button>
 <dialog id="aiChat" aria-labelledby="aiT"><div class="ai-head"><h2 id="aiT" data-t="aiChatT"></h2><div class="ai-hb"><button class="s" id="aiRm" data-t="aiRemove"></button><button class="s" id="aiX" data-t="close"></button></div></div>
 <label class="chk ai-priv"><input type="checkbox" id="aiPriv"><span data-t="aiPriv"></span></label>
