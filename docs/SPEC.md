@@ -333,6 +333,25 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.43 (History: one line a day; Backups):**
+- **History:**
+  - At most one line per calendar day: a later log the same day replaces that day's line (its row is rewritten).
+  - The per-holding data moved into a `detail` column: compact JSON `{"H4":[value_ILS, deposited_ILS, amount, currency, rate, return %, source], …}`, about 1 KB.
+  - The app no longer writes HistoryDetail, and brings an older History header up to date when it next writes.
+- **🛟 Backups** (`src/sheets/backup.ts`, `src/sheets/drive.ts`, `src/ui/backups.ts`). The button is at the bottom of the main screen.
+  - **What a backup is:** a JSON file `{app, format: 1, created, version, kind, sheetTitle, tabs}` with every tab of the sheet as typed (formulas as text, dates as shown), trimmed of empty ends.
+  - **Drive (optional):**
+    - "Turn on Drive backups" stores a choice on the phone (`drive`), and sign-in then also asks for `drive.file`, which only covers files the app creates. If Google doesn't grant it, the choice is cleared.
+    - Files go to a folder "Finance Planner backups", made by the app and found by appProperties, tagged `fpBackup`, `sheet`, `kind` and `title`.
+    - **Kinds:** monthly (the first load of each calendar month, if nothing was backed up that month), import (after a Delta import is written), manual (Back up now), pre-restore (before replacing tabs).
+    - **Kept per sheet:** 12 monthly, 1 import, 10 manual, 3 pre-restore; older ones are deleted after each new backup.
+  - **Without Drive:** "Save a backup file to this phone" downloads the same JSON; "Restore from a file on this phone" reads one.
+  - **Restore:** the window lists the app's backups in Drive (this sheet's first) and shows what is in one (tabs and row counts). Then either:
+    - **into a new sheet** (recommended): creates a spreadsheet with the same tabs, writes them (History RAW, the rest as typed), saves it to the phone's sheet list as "restored YYYY-MM-DD" and opens it;
+    - **over this sheet:** after a confirm and a pre-restore backup (to Drive, or a file on the phone without Drive), every tab in the backup is made if missing, cleared and rewritten; other tabs stay; then the sheet reloads.
+  - Not available in example mode. The CSP allows `https://www.googleapis.com`.
+  - **Setup:** the Google Cloud project needs the Google Drive API enabled, as well as the Sheets API.
+
 **v1.42 (History log):** `src/sheets/history.ts`.
 - **Tabs:** `History` (one line per log: `date`, `reason` first/interval/change, totals pre/post tax, liquid post-tax, pension, free money, retirement year, projected post-tax at retirement (nominal), `fingerprint`, `app_version`) and `HistoryDetail` (one line per holding and pension fund: `date`, `id`, name, type, value and deposited in ILS, amount, currency, rate, return used, return source).
   - The app creates both tabs (with headers) on the first log, and writes values RAW, so dates stay `YYYY-MM-DD HH:mm` text.

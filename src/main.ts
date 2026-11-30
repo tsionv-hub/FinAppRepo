@@ -5,6 +5,7 @@ import { parseSheetId, SheetsClient } from './sheets/api';
 import {
   authMode, clientId, forgetToken, getToken, handleRedirect, redirectUri, setAuthMode, setClientId, signInPopup,
   signInRedirect, signOut, validClientId, wasSignedIn, type RedirectResult,
+  wantDrive,
 } from './sheets/auth';
 import type { Checklist } from './sheets/validate';
 import { forgetAll, get, KEYS, nickOf, P, remove, removeSheet, saveSheet, savedSheets, set } from './storage';
@@ -414,6 +415,16 @@ function main(): void {
       resumeKeySetup();
     },
     demo: () => demo,
+    connectDrive: async () => {
+      wantDrive();
+      if (authMode() === 'redirect') return signInRedirect({});
+      await signInPopup();
+    },
+    openSheet: (id, nick) => {
+      saveSheet(id, nick);
+      ($('dlg') as HTMLDialogElement).close();
+      useSheet(id);
+    },
   });
   applyLang(saved === 'he' ? 'he' : 'en');
   // Older versions marked the sheet check as done with "1": that meant the current sheet.

@@ -32,8 +32,9 @@ export interface SheetData {
   tabs: string[];
   /** Stamp of everything entered by hand (src/sheets/history.ts), to tell whether it changed since the last History line. */
   fingerprint: string;
-  /** History lines, oldest first (empty when there is no History tab). */
+  /** History lines, oldest first (empty when there is no History tab), and the tab's header row. */
   history: HistoryPoint[];
+  historyHeader: string[];
 }
 
 export interface LoadResult {
@@ -84,6 +85,7 @@ export function fromRows(title: string, tabs: string[], rows: Record<string, Row
       tabs,
       fingerprint: fingerprint({ holdings: rows.Holdings, pension: rows.Pension ?? [], deposits: rows.Deposits ?? [], grants: rows.Grants ?? [], goals: rows.Goals, loans: rows.Loans ?? [] }),
       history: rows[HISTORY_TAB] ? parseHistory(rows[HISTORY_TAB]) : [],
+      historyHeader: (rows[HISTORY_TAB]?.[0] ?? []).map((h) => String(h ?? '').trim()),
     },
   };
 }

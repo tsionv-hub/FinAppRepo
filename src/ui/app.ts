@@ -13,8 +13,9 @@ import { appendGoals, fromRows, loadSheet, MissingColumnError, saveDeposit, save
 import { exampleOfficialRecords, examplePeerRecords, exampleRows } from '../example';
 import { initFeeCheck, renderFeeCheck } from './feecheck';
 import { initTools, renderTools } from './tools';
+import { autoBackup, backupAfterImport, initBackups } from './backups';
 import { fetchPeers, peersFrom } from '../official/peers';
-import { DETAIL_TAB, HISTORY_TAB, pastPoints, shouldLog, writeHistory } from '../sheets/history';
+import { HISTORY_COLS, HISTORY_TAB, pastPoints, sameDay, shouldLog, writeHistory } from '../sheets/history';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
 import { parseDelta, type DeltaProduct } from '../import/delta';
 import { draftOf, planGoals, saveGoalsReview, changedFields, type GoalDraft } from '../sheets/goals';
@@ -49,6 +50,9 @@ export interface AppDeps {
   onReady: () => void;
   /** True while exploring the built-in example (no Google calls, no saves). */
   demo: () => boolean;
+  /** Backups (v1.43): sign in again asking for Drive too; save a new sheet to the phone's list and open it. */
+  connectDrive: () => Promise<void>;
+  openSheet: (id: string, nick: string) => void;
 }
 
 let deps: AppDeps;
@@ -477,6 +481,7 @@ export function render(): void {
     goals: cache.goals.filter((g) => !g.series).map((g) => ({ name: goalName(g.name, g.nameHe), months: goalStep(start, g) })).filter((g) => g.months > 0),
     peers: (db, period) => (deps.demo() ? Promise.resolve(peersFrom(db, examplePeerRecords(db, period))) : fetchPeers(db, period)) });
   maybeLogHistory(d, td, p);
+  autoBackup(__APP_VERSION__);
 }
 
 // ---------- history log (SPEC v1.42) ----------
@@ -511,10 +516,16 @@ function maybeLogHistory(d: SheetData, td: { preTax: number; postTax: number; li
     pension: d.pension.reduce((a, x) => a + x.balance, 0), free: cache.fm.free,
     retirementYear: retirementYear(cache.goals), atRetirement: atRet, fingerprint: d.fingerprint, version: __APP_VERSION__, detail,
   };
-  writeHistory(c, d.tabs, snap)
+  // At most one line a day: a later change replaces today's line.
+  const last = d.history[d.history.length - 1];
+  const replace = last && sameDay(last.date, now) ? last.row : null;
+  writeHistory(c, d.tabs, d.historyHeader, snap, replace)
     .then(() => {
-      for (const t of [HISTORY_TAB, DETAIL_TAB]) if (!d.tabs.includes(t)) d.tabs.push(t);
-      d.history.push({ date: now, preTax: snap.preTax, postTax: snap.postTax, fingerprint: d.fingerprint });
+      if (!d.tabs.includes(HISTORY_TAB)) d.tabs.push(HISTORY_TAB);
+      d.historyHeader = [...HISTORY_COLS];
+      const pt = { row: replace ?? (last ? Math.max(...d.history.map((x) => x.row)) + 1 : 2), date: now, preTax: snap.preTax, postTax: snap.postTax, fingerprint: d.fingerprint };
+      if (replace) d.history[d.history.length - 1] = pt;
+      else d.history.push(pt);
     })
     .catch(() => {
       /* Not critical: the next load tries again. */
@@ -1553,6 +1564,7 @@ export function initApp(d: AppDeps): void {
   $('grv').addEventListener('click', () => goalsReview());
   initFeeCheck();
   initTools();
+  initBackups({ client: () => deps.client(), demo: () => deps.demo(), openDialog: (a, b, c) => openDialog(a, b, c), connectDrive: () => deps.connectDrive(), openSheet: (id, nick) => deps.openSheet(id, nick), reload: () => load() }, __APP_VERSION__);
   $('rb').addEventListener('click', saveRes);
   $('rb2').addEventListener('click', saveRet);
   $('reload').addEventListener('click', load);
@@ -2109,6 +2121,7 @@ async function dlWrite(chosen: Proposal[]): Promise<void> {
   try {
     const skipped = await applyProposals(c, chosen, { Holdings: data.headers.holdings, Pension: data.headers.pension });
     await load();
+    backupAfterImport(__APP_VERSION__);
     const done = chosen.length - skipped.length;
     openDialog(t('dlT'), '', `<div class="dnote ok">${t('dlDone', { n: done })}</div>`
       + (skipped.length ? `<div class="dnote bad">${esc(t('dlSkip', { f: skipped.map((p) => `${p.name}: ${dlLabel(p.field)}`).join(', ') }))}</div>` : '')
