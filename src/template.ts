@@ -52,6 +52,7 @@ export const TEMPLATE_TABS: Tab[] = [
       ['return_factor_optimistic', 1, 'Multiplies every 5-year return'],
       ['return_factor_moderate', 0.75, 'Default scenario'],
       ['return_factor_pessimistic', 0.5, ''],
+      ['history_interval_days', 7, 'The app logs your totals to the History tab at most this often (sooner when your data changes); 0 = off'],
     ],
   },
   {

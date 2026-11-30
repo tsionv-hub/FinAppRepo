@@ -131,6 +131,13 @@ Tap **💬 Ask AI** (bottom corner) to ask questions in your own words, in Hebre
 
 ---
 
+### History
+Each time you open the app it may add a line to a **History** tab in your sheet (and one line per holding to **HistoryDetail**). It creates both tabs the first time.
+- **When it logs:** at most every `history_interval_days` (Settings, default 7; 0 turns it off). It logs **right away** if anything you enter by hand changed since the last line: amounts, deposits, fees, tracks, goals or loans. That includes changes made in the app and Delta imports. Prices that update by themselves (ETFs, shares) don't count as a change.
+- **What a line holds:** the date, the reason, your totals before and after tax, liquid money, pension, free money, and what the projection expected at retirement.
+- **In the app:** the projection chart shows the logged past as a shaded strip left of "Now", with a dot for each line. If you don't open the app for a while, there's simply a gap.
+- You can edit or delete lines in the sheet. The app only adds.
+
 ## 7. Privacy
 
 - Your numbers go only between your phone and your Google Sheet.
