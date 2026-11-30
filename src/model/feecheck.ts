@@ -59,3 +59,19 @@ export function compareFees(amount: number, monthly: number, years: number, A: F
 export function extraFeeCost(amount: number, monthly: number, netPct: number, extras: number[], horizons: number[]): number[][] {
   return extras.map((x) => horizons.map((y) => growth(amount, monthly, y, netPct)[y] - growth(amount, monthly, y, netPct - x)[y]));
 }
+
+/**
+ * Total fees paid over the years, in shekels: each month the fee's share of that month's growth
+ * (gross growth minus net growth on the balance), the same monthly model as `growth`.
+ */
+export function feesPaid(amount: number, monthly: number, years: number, ret: number, fee: number): number {
+  const gross = Math.pow(1 + ret / 100, 1 / 12);
+  const net = Math.pow(1 + (ret - fee) / 100, 1 / 12);
+  let v = amount;
+  let paid = 0;
+  for (let m = 1; m <= years * 12; m++) {
+    paid += v * (gross - net);
+    v = v * net + monthly;
+  }
+  return paid;
+}

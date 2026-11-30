@@ -336,15 +336,31 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.locator('#pRet').screenshot({ path: OUT + '/panel-retirement.png' });
   const keys = await page.$$eval('.hq[data-help]', (bs) => bs.map((b) => (b as HTMLElement).dataset.help!));
   ok(keys.length === 9, 'every panel has a 🤔 button (' + keys.length + ')');
-  // Fees vs return: starts from the cheapest and priciest holdings, then any number can change.
+  // Fees vs return: a teaser panel; the calculator opens full screen. Starts from the cheapest and priciest holdings.
   await page.evaluate(() => ((document.getElementById('pFee') as HTMLDetailsElement).open = true));
+  ok(/^💸 Your fees run from .+ to .+\.$/.test(await txt('#fcTeaser')), 'the Fees vs return panel names your cheapest and priciest fee: ' + (await txt('#fcTeaser')));
+  await page.click('#fcOpen');
+  const fcBox = await page.locator('#fcDlg').boundingBox();
+  ok((await page.$eval('#fcDlg', (d) => (d as HTMLDialogElement).open)) && !!fcBox && fcBox.width >= 380 && fcBox.height >= 600, 'the button opens the calculator full screen: ' + JSON.stringify(fcBox));
   const fcOpts = await page.$$eval('#fcA option', (e) => e.map((x) => x.textContent));
   ok(fcOpts.length >= 3 && fcOpts.at(-1) === 'My own numbers' && !fcOpts.some((o) => /Checking/.test(o!)), 'Fees vs return lists the holdings and pension funds (not cash): ' + fcOpts.join(' | '));
   ok((await page.inputValue('#fcFA')) !== '' && parseFloat(await page.inputValue('#fcFA')) <= parseFloat(await page.inputValue('#fcFB')) && Number(await page.inputValue('#fcAmt')) > 0, 'it starts with the cheapest holding as A and the priciest as B, with A’s amount');
   await page.fill('#fcRA', '8'); await page.fill('#fcFA', '0.2'); await page.fill('#fcRB', '8.5'); await page.fill('#fcFB', '1'); await page.fill('#fcAmt', '100000'); await page.fill('#fcDep', '0'); await page.fill('#fcYrs', '20');
-  ok((await txt('#fcRule')).includes('more than 8.8% a year before fees') && (await txt('#fcVerdict')).startsWith('B isn’t worth it') && (await page.locator('#fcC1 svg path').count()) >= 3 && (await page.locator('#fcC2 svg circle').count()) === 1 && (await page.locator('#fcTbl tbody tr').count()) === 5, 'editing the numbers gives the break-even, the verdict, both charts and the cost table: ' + (await txt('#fcVerdict')));
+  ok((await txt('#fcRule')).includes('more than 8.8% a year before fees') && /^B( · .+)? isn’t worth its extra fee$/.test(await txt('#fcVerdict')) && (await txt('#fcEmo')) === '❌' && (await page.locator('#fcC1 svg path').count()) >= 3 && (await page.locator('#fcC2 svg circle').count()) === 1 && (await page.locator('#fcTbl tbody tr').count()) === 5, 'editing the numbers gives the break-even, the verdict, both charts and the cost table: ' + (await txt('#fcVerdict')));
+  ok((await txt('#fcMeter')).includes('Needs 8.8%') && (await txt('#fcMeter')).includes('short by 0.3%') && (await page.locator('#fcTbl tr.me').count()) === 1, 'the meter shows what B needs and how far short it is, and the table marks your fee gap: ' + (await txt('#fcMeter')));
+  ok(/A ₪[\d,]+.*B ₪[\d,]+/.test(await txt('#fcPaid')), 'fees paid over the years, for A and B: ' + (await txt('#fcPaid')));
   ok((await page.$eval('#fcA', (e) => (e as HTMLSelectElement).value)) !== 'custom', 'the picked holding stays selected while its numbers are edited');
-  await page.locator('#pFee').screenshot({ path: OUT + '/fee-check.png' });
+  await page.click('#fcTryBE');
+  ok((await page.inputValue('#fcRB')) === '8.8' && (await txt('#fcEmo')) === '🤝', '🎯 "Exactly break even" sets B to the break-even return: a tie');
+  await page.click('#fcTryTie');
+  ok((await page.inputValue('#fcRB')) === '8' && (await txt('#fcVerdict')).includes('isn’t worth'), '🤝 "Same return before fees" shows the pure cost of the fee');
+  await page.click('#fcSwap');
+  ok((await page.inputValue('#fcFA')) === '1' && (await page.inputValue('#fcFB')) === '0.2' && /^A( · .+)? isn’t worth/.test(await txt('#fcVerdict')), 'swap A and B: the verdict follows the pricier side: ' + (await txt('#fcVerdict')));
+  await page.$eval('#fcYrsR', (e: HTMLInputElement) => { e.value = '30'; e.dispatchEvent(new Event('input')); });
+  ok((await page.inputValue('#fcYrs')) === '30' && (await txt('#fcTAk')) === 'A after 30 years', 'the years slider updates the years');
+  await page.screenshot({ path: OUT + '/fee-check.png' });
+  await page.click('#fcX');
+  ok(!(await page.$eval('#fcDlg', (d) => (d as HTMLDialogElement).open)), 'Close closes the calculator');
   await page.evaluate(() => ((document.getElementById('pFee') as HTMLDetailsElement).open = false));
   for (const key of keys) {
     const before = await page.$eval(`.hq[data-help=${key}]`, (b) => (b.closest('details') as HTMLDetailsElement).open);

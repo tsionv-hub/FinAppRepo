@@ -333,5 +333,14 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.36 (Fees vs return, full screen):** the panel is now a teaser (your cheapest and priciest fee) with a **⚖️ Open the fee check** button; the calculator opens in its own full-screen window (`#fcDlg`; a centred 760px window on wide screens), in numbered steps:
+1. 🥊 Pick the two contenders (A and B, with ⇅ Swap).
+2. 💰 Your money and time (amount, monthly deposit, a years slider with a number box).
+- The verdict card is about the pricier side: ✅ worth its extra fee, ❌ isn't, 🤝 tie, or 🏆 when both charge the same. It gives the shekel gap after N years and why.
+- Below it: the end-value tiles and 💸 fees paid over the years for A and B (`feesPaid` in `src/model/feecheck.ts`: each month the fee's share of that month's growth).
+3. 🎯 The break-even rule, with a meter: what the pricier side needs before fees against what it earns, and how far short it is (or how much it has to spare).
+- Quick what-ifs: 🤝 same return before fees, 🎯 exactly break even, ↺ back to the holdings' numbers.
+- Then 📈 the growth chart (touch or hover), 🗺️ the break-even map, 🧮 the extra-fee table (the row nearest your fee gap is marked "≈ yours"), and ⚠️ the caveats as a list.
+
 **v1.34 (Fees vs return panel):** a new panel, ⚖️ **Fees vs return**, in "Your money & goals" after Loans (`src/ui/feecheck.ts`, maths in `src/model/feecheck.ts`). Pick A and B from your holdings and pension funds (cash left out) or "My own numbers"; a pick fills in its return before fees (the figure the projection uses), its management fee (accumulation fee for a pension fund) and, for A (or B when A is your own), the amount. Every number can then be changed; the pick stays selected. It starts with the cheapest holding as A and the priciest as B. Shown: net returns, the verdict, the break-even return (A's return plus B's extra fee), both end values and the difference, a growth chart with the gap shaded (hover for any year), a break-even map with your point, and the cost of +0.1% to +1% a year in fees after 10, 20 and 30 years. Monthly compounding with deposits at each month's end. Tax and a pension fund's fee on deposits are not included. Nothing is saved or written to the sheet.
 

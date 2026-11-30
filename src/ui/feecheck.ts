@@ -1,8 +1,9 @@
-// Fees vs return panel (SPEC v1.34): pick two of your holdings (or type your own numbers),
-// then see whether the pricier one is worth its fee. Nothing here is written to the sheet.
+// Fees vs return (SPEC v1.34; full-screen window v1.36): pick two of your holdings (or type your own
+// numbers), then see whether the pricier one is worth its fee. Nothing here is written to the sheet.
+// The panel on the main screen is a teaser with a button; the calculator lives in the #fcDlg window.
 
 import type { Holding, PensionFund } from '../model/types';
-import { compareFees, extraFeeCost, type FeeCompare } from '../model/feecheck';
+import { compareFees, extraFeeCost, feesPaid, type FeeCompare } from '../model/feecheck';
 import { t } from './i18n';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -72,7 +73,26 @@ export function renderFeeCheck(holdings: Holding[], pension: PensionFund[]): voi
     fillSelect('fcA', prevA || 'custom');
     fillSelect('fcB', prevB || 'custom');
   }
+  teaser();
   update();
+}
+
+/** The panel's one line: the cheapest and the priciest fee among your holdings. */
+function teaser(): void {
+  const el = $('fcTeaser');
+  if (choices.length < 2) {
+    el.textContent = '';
+    return;
+  }
+  const byFee = [...choices].sort((a, b) => a.fee - b.fee);
+  const lo = byFee[0], hi = byFee[byFee.length - 1];
+  el.textContent = t('fcTeaser', { lo: pct(lo.fee), a: lo.label, hi: pct(hi.fee), b: hi.label });
+}
+
+/** A side's name: "A" or "B", plus the picked holding's name. */
+function nameOf(side: 'A' | 'B'): string {
+  const c = choices.find((x) => x.key === $<HTMLSelectElement>('fc' + side).value);
+  return c ? `${side} · ${c.label}` : side;
 }
 
 const num = (id: string, def = 0) => {
@@ -84,29 +104,82 @@ function update(): void {
   const amount = Math.max(0, num('fcAmt'));
   const monthly = Math.max(0, num('fcDep'));
   const years = Math.min(50, Math.max(1, Math.round(num('fcYrs', 20))));
-  const c = compareFees(amount, monthly, years, { ret: num('fcRA'), fee: num('fcFA') }, { ret: num('fcRB'), fee: num('fcFB') });
+  inp('fcYrsR').value = String(Math.min(40, years));
+  const A = { ret: num('fcRA'), fee: num('fcFA') };
+  const B = { ret: num('fcRB'), fee: num('fcFB') };
+  const c = compareFees(amount, monthly, years, A, B);
   last = c;
   $('fcNetA').textContent = pct(c.netA);
   $('fcNetB').textContent = pct(c.netB);
-  const close = Math.abs(c.netB - c.netA) < 0.005;
-  $('fcVerdict').innerHTML = close
-    ? esc(t('fcTie', { v: ils(c.a[years]) }))
-    : c.netB > c.netA
-      ? `<span class="ok">${esc(t('fcWorth'))}</span> ${esc(t('fcWorthN', { y: years, v: ils(c.diff), x: pct(c.extraRet) }))}`
-      : `<span class="bad">${esc(t('fcNot'))}</span> ${esc(t('fcNotN', { y: years, v: ils(-c.diff), x: pct(c.extraRet), f: pct(c.extraFee) }))}`;
-  $('fcRule').innerHTML = c.extraFee > 0
-    ? t('fcRule', { f: `<b>${pct(c.extraFee)}</b>`, n: `<b>${pct(c.breakEven)}</b>`, a: pct(num('fcRA')), e: `<b>${pct(num('fcRB'))}</b>` })
-    : c.extraFee < 0 ? t('fcRuleCheap', { f: `<b>${pct(-c.extraFee)}</b>` }) : esc(t('fcRuleSame'));
+
+  // The verdict, about the pricier side (B unless A charges more).
+  const bPricier = c.extraFee >= 0;
+  const P = bPricier ? 'B' : 'A', C = bPricier ? 'A' : 'B';
+  const pr = bPricier ? B : A, ch = bPricier ? A : B;
+  const extraFee = Math.abs(c.extraFee);
+  const edge = pr.ret - ch.ret;
+  const tie = Math.abs(c.netB - c.netA) < 0.005;
+  const winner = c.diff >= 0 ? 'B' : 'A';
+  let emo: string, head: string, sub: string, tone: string;
+  if (tie) {
+    emo = '🤝'; tone = 'tie';
+    head = t('fcVTie');
+    sub = t('fcVTieSub', { y: years, v: ils(c.a[years]) });
+  } else if (extraFee < 0.005) {
+    emo = '🏆'; tone = 'same';
+    head = t('fcVSame', { w: nameOf(winner) });
+    sub = t('fcVSub', { y: years, w: winner, v: ils(Math.abs(c.diff)) });
+  } else if (winner === P) {
+    emo = '✅'; tone = 'yes';
+    head = t('fcVWorth', { p: nameOf(P) });
+    sub = t('fcVSub', { y: years, w: P, v: ils(Math.abs(c.diff)) }) + ' ' + t('fcVHope', { x: pct(edge) });
+  } else {
+    emo = '❌'; tone = 'no';
+    head = t('fcVNot', { p: nameOf(P) });
+    sub = t('fcVSub', { y: years, w: C, v: ils(Math.abs(c.diff)) }) + ' '
+      + (edge > 0 ? t('fcVWhy', { x: pct(edge), f: pct(extraFee) }) : t('fcVWorse', { x: pct(-edge) }));
+  }
+  $('fcRes').className = 'fcres ' + tone;
+  $('fcEmo').textContent = emo;
+  $('fcVerdict').textContent = head;
+  $('fcVsub').textContent = sub;
+
+  // The rule and the meter: what the pricier side needs before fees, and what it earns.
+  const need = ch.ret + extraFee;
+  if (extraFee < 0.005) {
+    $('fcRule').textContent = t('fcRuleSame');
+    $('fcMeter').innerHTML = '';
+  } else {
+    $('fcRule').innerHTML = t('fcRule', { p: `<b>${P}</b>`, c: C, f: `<b>${pct(extraFee)}</b>`, n: `<b>${pct(need)}</b>`, a: pct(ch.ret), e: `<b>${pct(pr.ret)}</b>` });
+    $('fcMeter').innerHTML = meter(ch.ret, need, pr.ret);
+  }
+
   $('fcTA').textContent = ils(c.a[years]);
   $('fcTB').textContent = ils(c.b[years]);
   $('fcTAk').textContent = t('fcAfter', { s: 'A', y: years });
   $('fcTBk').textContent = t('fcAfter', { s: 'B', y: years });
   const d = $('fcTD');
-  d.textContent = (c.diff >= 0 ? 'B +' : 'A +') + ils(Math.abs(c.diff));
-  d.className = 'v ' + (c.diff >= 0 ? 'ok' : 'bad');
+  d.textContent = '⁦' + (c.diff >= 0 ? 'B +' : 'A +') + ils(Math.abs(c.diff)) + '⁩';
+  d.className = 'v ' + (tie ? '' : c.diff >= 0 ? 'ok' : 'bad');
+  const fa = feesPaid(amount, monthly, years, A.ret, A.fee), fb = feesPaid(amount, monthly, years, B.ret, B.fee);
+  $('fcPaid').innerHTML = `<span class="lbl">${esc(t('fcPaid', { y: years }))}</span><span><i class="sw c1"></i>A <b>${ils(fa)}</b></span><span><i class="sw c2"></i>B <b>${ils(fb)}</b></span>`;
+
   $('fcC1').innerHTML = growthSvg(c);
   $('fcC2').innerHTML = mapSvg(c.extraFee, c.extraRet);
-  costTable(amount, monthly, c.netA);
+  costTable(amount, monthly, c.netA, Math.abs(c.extraFee));
+}
+
+/**
+ * A bar from the cheaper side's return to a little past the larger of "needed" and "earned":
+ * the needed mark is a line, the earned part is filled green (enough) or red (short).
+ */
+function meter(base: number, need: number, has: number): string {
+  const lo = Math.min(base, has) - 0.25, hi = Math.max(need, has) + 0.25;
+  const X = (v: number) => ((v - lo) / (hi - lo)) * 100;
+  const okk = has >= need;
+  const diff = Math.abs(has - need);
+  return `<div class="fcbar"><div class="fill ${okk ? 'ok' : 'bad'}" style="inline-size:${X(has).toFixed(1)}%"></div><div class="need" style="inset-inline-start:${X(need).toFixed(1)}%"></div></div>`
+    + `<div class="fcmk"><span>${esc(t('fcMNeed', { n: pct(need) }))}</span><span>${esc(t('fcMHas', { e: pct(has) }))}</span><b class="${okk ? 'ok' : 'bad'}">${esc(t(okk ? 'fcMSpare' : 'fcMShort', { d: pct(diff) }))}</b></div>`;
 }
 
 // ---------- charts ----------
@@ -194,12 +267,14 @@ function mapSvg(xf: number, xr: number): string {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('fcMapT'))}">${s}</svg>`;
 }
 
-function costTable(amount: number, monthly: number, netA: number): void {
+function costTable(amount: number, monthly: number, netA: number, extra: number): void {
   const extras = [0.1, 0.25, 0.5, 0.75, 1];
   const hs = [10, 20, 30];
   const rows = extraFeeCost(amount, monthly, netA, extras, hs);
+  // Mark the row nearest the fee gap between A and B.
+  const near = extra >= 0.05 ? extras.reduce((bi, x, i) => (Math.abs(x - extra) < Math.abs(extras[bi] - extra) ? i : bi), 0) : -1;
   $('fcTbl').innerHTML = `<thead><tr><th>${esc(t('fcExtra'))}</th>${hs.map((y) => `<th>${esc(t('fcAfterY', { y }))}</th>`).join('')}</tr></thead><tbody>`
-    + rows.map((r, i) => `<tr><td>+${pct(extras[i])}</td>${r.map((v) => `<td>−${ils(v)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+    + rows.map((r, i) => `<tr${i === near ? ' class="me"' : ''}><td><bdi>+${pct(extras[i])}</bdi>${i === near ? `<span class="fcme">${esc(t('fcYours'))}</span>` : ''}</td>${r.map((v) => `<td><bdi>−${ils(v)}</bdi></td>`).join('')}</tr>`).join('') + '</tbody>';
   $('fcTblN').textContent = t('fcTblN', { a: ils(amount), n: pct(netA) });
 }
 
@@ -215,8 +290,50 @@ export function initFeeCheck(): void {
     // The picked holding is only a starting point: edits keep it selected.
     inp(id).addEventListener('input', update),
   );
+  inp('fcYrsR').addEventListener('input', () => {
+    inp('fcYrs').value = inp('fcYrsR').value;
+    update();
+  });
+  const dlg = $<HTMLDialogElement>('fcDlg');
+  $('fcOpen').addEventListener('click', () => {
+    update();
+    dlg.showModal();
+    dlg.querySelector('.fcbody')!.scrollTop = 0;
+  });
+  $('fcX').addEventListener('click', () => dlg.close());
+  // Tapping the dimmed backdrop (desktop, where the window doesn't fill the screen) closes it.
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg) dlg.close();
+  });
+  $('fcSwap').addEventListener('click', () => {
+    const sa = $<HTMLSelectElement>('fcA'), sb = $<HTMLSelectElement>('fcB');
+    [sa.value, sb.value] = [sb.value, sa.value];
+    for (const k of ['fcR', 'fcF']) {
+      const a = inp(k + 'A'), b = inp(k + 'B');
+      [a.value, b.value] = [b.value, a.value];
+    }
+    update();
+  });
+  // Quick what-ifs on the pricier side's return before fees.
+  const pricier = () => (num('fcFB') >= num('fcFA') ? 'B' : 'A');
+  $('fcTryTie').addEventListener('click', () => {
+    const p = pricier();
+    inp('fcR' + p).value = inp('fcR' + (p === 'B' ? 'A' : 'B')).value;
+    update();
+  });
+  $('fcTryBE').addEventListener('click', () => {
+    const p = pricier(), o = p === 'B' ? 'A' : 'B';
+    inp('fcR' + p).value = String(Math.round((num('fcR' + o) + Math.abs(num('fcFB') - num('fcFA'))) * 100) / 100);
+    update();
+  });
+  $('fcTryReset').addEventListener('click', () => {
+    pick('A');
+    pick('B');
+    update();
+  });
   const c1 = $('fcC1');
   c1.addEventListener('mousemove', hover);
+  c1.addEventListener('touchstart', hover, { passive: true });
   c1.addEventListener('touchmove', hover, { passive: true });
   const leave = () => {
     $('fcTip').hidden = true;
