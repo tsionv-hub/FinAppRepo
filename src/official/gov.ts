@@ -4,6 +4,7 @@
 // `fund_number` columns. Only those numbers are sent; nothing about the user.
 
 import type { Holding, Official, PensionFund } from '../model/types';
+import { DEFAULT_FUND_RET, fundLike } from '../model/types';
 import { reinvestmentHolding } from '../model/parse';
 
 export const API = 'https://data.gov.il/api/3/action/datastore_search';
@@ -146,32 +147,48 @@ export async function fetchOfficial(H: Holding[], fetchFn: typeof fetch = fetch,
 }
 
 /**
- * Sets each looked-up holding's return to the official 5-year yearly average,
- * weighted by each track's share; a track without a 5-year figure (or not
- * found) uses the sheet's return_5y_avg_pct. Fees stay as in the sheet.
+ * Sets each looked-up holding's return from the official figures, weighted by each track's share.
+ * Per track: the 5-year yearly average, else the 3-year one, else the sheet's return_5y_avg_pct,
+ * else (blank cell) DEFAULT_FUND_RET, which sets `noRet` (SPEC v1.35). Fees stay as in the sheet.
  * Pension funds the same way (Pensia-Net; fallback yearly_return_pct).
  * Safe to call again: it always starts from the sheet's return.
  */
 export function applyOfficial(H: Holding[], map: Map<string, Official>, P: PensionFund[] = []): void {
+  /** Weighted return over the tracks; `sheet` null = blank cell. */
+  const blend = (tracks: { w: number; o: Official | null }[], sheet: number | null) => {
+    let miss = false;
+    const r = tracks.reduce((a, x) => {
+      const v = x.o?.avg5 ?? x.o?.avg3 ?? sheet;
+      if (v == null) miss = true;
+      return a + x.w * (v ?? DEFAULT_FUND_RET);
+    }, 0);
+    return { r, miss };
+  };
   for (const h of H) {
     if (h.retSheet != null) h.ret = h.retSheet;
     h.official = undefined;
+    h.noRet = !!h.retBlank && fundLike(h.type);
   }
   for (const h of lookupHoldings(H)) {
     const tracks = fundTracks(h.info!.fundNumber).map(({ id, w }) => ({ id, w, o: map.get(key(dbFor(h), id)) ?? map.get(key('gemel', id)) ?? null }));
     h.retSheet = h.ret;
     h.official = tracks;
-    h.ret = tracks.reduce((a, x) => a + x.w * (x.o?.avg5 ?? h.retSheet!), 0);
+    const { r, miss } = blend(tracks, h.retBlank ? null : h.retSheet);
+    h.ret = r;
+    h.noRet = miss;
   }
   for (const p of P) {
     if (p.returnSheet != null) p.returnPct = p.returnSheet;
     p.official = undefined;
+    p.noRet = !!p.returnBlank;
   }
   for (const p of lookupPension(P)) {
     const tracks = fundTracks(p.fundNumber!).map(({ id, w }) => ({ id, w, o: map.get(key('pensia', id)) ?? null }));
     p.returnSheet = p.returnPct;
     p.official = tracks;
-    p.returnPct = tracks.reduce((a, x) => a + x.w * (x.o?.avg5 ?? p.returnSheet!), 0);
+    const { r, miss } = blend(tracks, p.returnBlank ? null : p.returnSheet);
+    p.returnPct = r;
+    p.noRet = miss;
   }
   const i = H.findIndex((h) => h.synthetic);
   if (i >= 0) H[i] = { ...reinvestmentHolding(H.filter((h) => !h.synthetic)), value: H[i].value, deposited: H[i].deposited };
