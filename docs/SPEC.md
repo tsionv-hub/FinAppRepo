@@ -333,6 +333,8 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.40.1 (Fees per holding fits a phone):** three columns instead of four: the holding (name, balance, expected cost), the fee on balance (coloured) with the deposit fee under it, and ₪ a year. Fixed column widths, and long names without spaces wrap, so the table never scrolls sideways (checked down to 320px).
+
 **v1.40 (Holdings side by side: 0% lines and investment type):**
 - Lines whose best 5-year return is 0% (cash, stock grants at 0%) stay in the list but are never picked by **All**, **Funds** or the first view; tap one to show it.
 - Each line names its **investment type** (`kindsOf` in `src/model/kind.ts`), read in this order:

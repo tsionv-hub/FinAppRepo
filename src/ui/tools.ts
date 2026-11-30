@@ -286,10 +286,11 @@ function drawFees(): void {
   const lvl = (v: number | null) => (v == null ? '' : v <= 0.3 ? ' lo' : v <= 0.7 ? ' mid' : ' hi');
   $('tfTiles').innerHTML = `<span class="stat"><span class="lbl">${esc(t('tfTot'))}</span><b>${ils(tot)}</b></span>`
     + `<span class="stat"><span class="lbl">${esc(t('tfAvg'))}</span><b>${pct(avg)}</b></span>`;
-  $('tfTbl').innerHTML = `<thead><tr><th>${esc(t('tfH'))}</th><th>${esc(t('tfBal'))}</th><th>${esc(t('tfDep'))}</th><th>${esc(t('tfIls'))}</th></tr></thead><tbody>`
+  // Three columns, so it fits a phone: the holding, its fees (on balance, with the deposit fee under it), ₪ a year.
+  $('tfTbl').innerHTML = `<colgroup><col><col class="tfcol2"><col class="tfcol3"></colgroup><thead><tr><th>${esc(t('tfH'))}</th><th>${esc(t('tfFees'))}</th><th>${esc(t('tfIls'))}</th></tr></thead><tbody>`
     + rows.map((r) => `<tr><td><b>${esc(r.name)}</b><span class="lbl">${ils(r.value)}${r.cost != null ? ' · ' + esc(t('tfCost', { c: pct(r.cost) })) : ''}</span></td>`
-      + `<td class="fee${lvl(r.bal)}"><bdi>${pct(r.bal)}</bdi></td><td><bdi>${pct(r.dep)}</bdi></td><td><bdi>${ils(r.ils)}</bdi></td></tr>`).join('')
-    + `</tbody><tfoot><tr><td>${esc(t('tfSum', { n: rows.length }))}<span class="lbl">${ils(val)}</span></td><td><bdi>${pct(avg)}</bdi></td><td></td><td><bdi>${ils(tot)}</bdi></td></tr></tfoot>`;
+      + `<td class="fee${lvl(r.bal)}"><bdi>${pct(r.bal)}</bdi><span class="lbl">${esc(t('tfDepS', { d: pct(r.dep) }))}</span></td><td><bdi>${ils(r.ils)}</bdi></td></tr>`).join('')
+    + `</tbody><tfoot><tr><td>${esc(t('tfSum', { n: rows.length }))}<span class="lbl">${ils(val)}</span></td><td><bdi>${pct(avg)}</bdi><span class="lbl">${esc(t('tfAvgS'))}</span></td><td><bdi>${ils(tot)}</bdi></td></tr></tfoot>`;
 }
 
 /** Wires the window and its tools once. */

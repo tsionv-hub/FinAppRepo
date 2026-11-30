@@ -369,6 +369,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.click('#tFees summary h2');
   await page.waitForSelector('#tfTbl tbody tr');
   const tfRows = await page.$$eval('#tfTbl tbody tr', (r) => r.map((x) => x.textContent));
+  ok(await page.$eval('#tfTbl', (tb) => tb.scrollWidth <= tb.parentElement!.clientWidth + 1), 'the fee table fits the screen width (no sideways scroll)');
   const tfIls = await page.$$eval('#tfTbl tbody tr td:last-child', (r) => r.map((x) => Number(x.textContent!.replace(/[^\d]/g, ''))));
   ok(tfRows.length >= 3 && !tfRows.some((r) => /Checking|Intel/.test(r!)) && tfIls.every((v, i) => i === 0 || v <= tfIls[i - 1]) && /₪[\d,]+/.test(await txt('#tfTiles')), 'fees per holding: a table priciest first, no cash or stock grants, with the yearly total: ' + (await txt('#tfTiles')));
   await page.click('#tFees summary h2');
