@@ -358,6 +358,11 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.click('#tpMeth [data-m=proj]');
   ok((await page.isHidden('#tpBasisW')) && (await txt('#tpCalc')).includes('balance in your main projection') && (await page.locator('#tpChart svg path').count()) >= 1, '🗓️ As in your projection: the main projection’s balances, explained; the Return choice is hidden');
   await page.click('#tpMeth [data-m=growth]');
+  await page.click('#tpAll');
+  const tpRows = await page.$$eval('#tpList .tpi', (r) => r.map((x) => ({ off: x.classList.contains('off'), ret: x.querySelector('.tpr')!.textContent!, kind: x.querySelector('.tpk')!.textContent! })));
+  ok(tpRows.some((r) => r.off) && tpRows.every((r) => r.off === / 0%$/.test(r.ret) || (!r.off && !/ 0%$/.test(r.ret))) && tpRows.every((r) => r.kind.length > 0), 'All shows every line except 0% ones (manual only), and each line names its investment type: ' + tpRows.map((r) => r.kind).join(' | '));
+  await page.click('#tpList .tpi.off');
+  ok((await page.locator('#tpList .tpi.off').count()) === tpRows.filter((r) => r.off).length - 1, 'a 0% line can still be shown by tapping it');
   await page.click('#tpYrs [data-y="30"]');
   ok((await page.$$eval('#tpChart svg text', (e) => e.map((x) => x.textContent))).includes('Y30'), 'the years buttons change the horizon');
   await page.click('#tProj summary h2');

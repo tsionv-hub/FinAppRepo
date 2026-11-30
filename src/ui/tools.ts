@@ -2,7 +2,7 @@
 // the main screen. Each tool is a panel in it; new tools go here, not on the main screen.
 // Tools: ⚖️ Fees vs return (src/ui/feecheck.ts), 📈 Holdings side by side, 🏷️ Fees per holding.
 
-import { netReturn, shortName, type Holding, type PensionFund } from '../model';
+import { kindsOf, netReturn, shortName, type Holding, type PensionFund, type TrackKind } from '../model';
 import { t } from './i18n';
 import { bestSource, costTotal, type BestSrc } from '../official/gov';
 const BS = { official: 'bsOfficial', mixed: 'bsMixed', estimate: 'bsEstimate', default: 'bsDefault' } as const;
@@ -59,6 +59,8 @@ interface Line {
   pi?: number;
   /** Where the best 5-year return comes from. */
   src: BestSrc;
+  /** Investment type(s) of its tracks. */
+  kinds: TrackKind[];
 }
 
 /** 🌱 growth only, or 🗓️ the balance from the main projection (savings, goals, withdrawals). */
@@ -79,6 +81,11 @@ let lines: Line[] = [];
 let series: number[][] = [];
 
 const FUND_TYPES = ['Study fund', 'Investment fund', 'Savings plan', 'Brokerage'];
+/** A line with no return (cash, a stock grant at 0%): never picked by All or Funds. */
+const zero = (l: Line) => !(l.ret > 0);
+const KIND = { stocks: 'ikStocks', general: 'ikGeneral', bonds: 'ikBonds', sp500: 'ikSP', index: 'ikIndex', halacha: 'ikHal', money: 'ikMoney', age: 'ikAge', etf: 'ikEtf', cash: 'ikCash', single: 'ikSingle', unknown: 'ikUnk' } as const;
+/** "Stocks", "Stocks + Age-based ≤50", … */
+const kindText = (ks: TrackKind[]) => ks.map((k) => t(KIND[k.kind], { a: k.age ?? '' })).join(' + ');
 
 function buildLines(c: Ctx): Line[] {
   const out: Line[] = [];
@@ -86,13 +93,13 @@ function buildLines(c: Ctx): Line[] {
     if (h.synthetic || !(h.value > 0)) return;
     const fee = h.feePct ?? 0;
     const net = basis === 'scen' ? netReturn(h, c.factor) : basis === 'full' ? h.ret - fee : h.ret;
-    out.push({ key: 'h:' + (h.id || i), name: shortName(h), kind: h.type, start: h.value, ret: h.ret, fee, net, fund: FUND_TYPES.includes(h.type), h, src: bestSource(h) });
+    out.push({ key: 'h:' + (h.id || i), name: shortName(h), kind: h.type, start: h.value, ret: h.ret, fee, net, fund: FUND_TYPES.includes(h.type), h, src: bestSource(h), kinds: kindsOf(h) });
   });
   c.pension.forEach((p, i) => {
     if (!(p.balance > 0)) return;
     // The pension projection uses the full return (no scenario share), less the fee on balance.
     const net = basis === 'gross' ? p.returnPct : p.returnPct - p.accumulationFeePct;
-    out.push({ key: 'p:' + i, name: p.name, kind: 'Pension', start: p.balance, ret: p.returnPct, fee: p.accumulationFeePct, net, fund: true, pi: i, src: bestSource(p) });
+    out.push({ key: 'p:' + i, name: p.name, kind: 'Pension', start: p.balance, ret: p.returnPct, fee: p.accumulationFeePct, net, fund: true, pi: i, src: bestSource(p), kinds: kindsOf(p) });
   });
   return out;
 }
@@ -104,8 +111,8 @@ function drawProj(): void {
   if (!ctx) return;
   lines = buildLines(ctx);
   if (!hiddenInit) {
-    // Start with the funds; cash and stocks can be switched on.
-    for (const l of lines) if (!l.fund) hidden.add(l.key);
+    // Start with the funds; cash, stocks and anything at 0% can be switched on by hand.
+    for (const l of lines) if (!l.fund || zero(l)) hidden.add(l.key);
     hiddenInit = true;
   }
   const infl = ctx.inflation;
@@ -149,12 +156,12 @@ function drawProj(): void {
     const l = lines[i], st = style(i), off = hidden.has(l.key);
     return `<button type="button" class="tpi${off ? ' off' : ''}" data-k="${esc(l.key)}" aria-pressed="${!off}">`
       + `<svg width="22" height="10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="${st.c}" stroke-width="3" stroke-dasharray="${st.dash}"/></svg>`
-      + `<span class="tpn">${esc(l.name)}</span><span class="tpr" title="${esc(t(BS[l.src]))}">${ICON[l.src]} ${pct(l.net)}</span><b>${short(series[i][yEnd])}</b></button>`;
+      + `<span class="tpn">${esc(l.name)}<span class="tpk">${esc(kindText(l.kinds))}</span></span><span class="tpr" title="${esc(t(BS[l.src]))}">${ICON[l.src]} ${pct(l.net)}</span><b>${short(series[i][yEnd])}</b></button>`;
   }).join('');
   const shown = lines.filter((l) => !hidden.has(l.key)).length;
   $('tpCount').textContent = t('tpShown', { n: shown, m: lines.length });
   $('tpNote').textContent = (method === 'proj' && yEnd < years ? t('tpEnds', { y: yEnd }) + ' ' : '') + (infl ? t('tpReal') : '');
-  $('tpSrc').textContent = t('bsLegend');
+  $('tpSrc').textContent = t('bsLegend') + ' ' + t('tpZero');
   $('tpCalc').innerHTML = explain(order.find((i) => !hidden.has(lines[i].key)) ?? order[0]);
 }
 
@@ -327,10 +334,15 @@ export function initTools(): void {
     else hidden.add(k);
     drawProj();
   });
-  $('tpAll').addEventListener('click', () => { hidden.clear(); drawProj(); });
+  // All and Funds leave out lines at 0% (cash, stock grants): those are switched on by hand only.
+  $('tpAll').addEventListener('click', () => {
+    hidden.clear();
+    for (const l of lines) if (zero(l)) hidden.add(l.key);
+    drawProj();
+  });
   $('tpFunds').addEventListener('click', () => {
     hidden.clear();
-    for (const l of lines) if (!l.fund) hidden.add(l.key);
+    for (const l of lines) if (!l.fund || zero(l)) hidden.add(l.key);
     drawProj();
   });
   $('tpNoneB').addEventListener('click', () => { for (const l of lines) hidden.add(l.key); drawProj(); });
