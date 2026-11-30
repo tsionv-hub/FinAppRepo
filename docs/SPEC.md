@@ -333,6 +333,16 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.38 (Holdings side by side: methods and explanation):**
+- **Method** (applies to every line):
+  - 🌱 *Growth only* (default): today's balance × (1 + r)^N, nothing added or taken out.
+  - 🗓️ *As in your projection*: each holding's balance from the main simulation, sampled yearly, with savings, deposits, goal and retirement withdrawals, and Intel sales. Pension funds use the pension panel's projection. The chart stops where the projection ends.
+- **Return** (growth only):
+  - *Scenario, after fees*: return × scenario factor − fee, as the projection uses; pension: return − fee on balance.
+  - *Full, after fees*: return − fee.
+  - *Before fees*: return.
+- **🧮 How it's calculated**: the formula for the chosen method and return, worked through with the top shown line's own numbers, plus the inflation step when inflation is on.
+
 **v1.37 (Supporting tools window):** a **🧰 Supporting tools** button at the end of the main screen opens a full-screen window of tool panels (`#toolsDlg`, `src/ui/tools.ts`). New tools go here, not on the main screen.
 - ⚖️ **Fees vs return** moved here from the main screen (teaser + the full-screen calculator from v1.36).
 - 📈 **Holdings side by side:** one line per holding and pension fund, each growing from today's balance at the return the projection uses (holdings: return × scenario factor − fee; pension: return − accumulation fee). There are no deposits, withdrawals or goals, so the lines compare. Inflation-adjusted when the app is.
