@@ -333,6 +333,14 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.40 (Holdings side by side: 0% lines and investment type):**
+- Lines whose best 5-year return is 0% (cash, stock grants at 0%) stay in the list but are never picked by **All**, **Funds** or the first view; tap one to show it.
+- Each line names its **investment type** (`kindsOf` in `src/model/kind.ts`), read in this order:
+  - from each official track name: stocks, general, bonds, S&P 500, index tracker, halachic, money market, age-based (with its band, e.g. ≤50);
+  - else from the track's stock share (≥85% stocks, ≥30% general, else bonds);
+  - else from the holding type (stock ETF, cash, single stock, track unknown).
+- Several kinds are joined with +.
+
 **v1.39 (Best 5-year return):** one definition, used by the projection and every tool:
 - Per track: the **official 5-year average** (Gemel-Net, Bituach-Net, Pensia-Net); else the sheet's `return_5y_avg_pct`, now treated as an **estimate**; else **6%**, flagged "no official return data". Weighted by track share.
 - The 3-year figure is no longer used for planning. It stays in the return pill.
