@@ -5,6 +5,9 @@
 import type { Holding, PensionFund } from '../model/types';
 import { compareFees, extraFeeCost, feesPaid, type FeeCompare } from '../model/feecheck';
 import { t } from './i18n';
+import { bestSource, type BestSrc } from '../official/gov';
+const BS = { official: 'bsOfficial', mixed: 'bsMixed', estimate: 'bsEstimate', default: 'bsDefault' } as const;
+
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const inp = (id: string) => $<HTMLInputElement>(id);
@@ -19,6 +22,8 @@ interface Choice {
   amount: number;
   ret: number;
   fee: number;
+  /** Where the return (the best 5-year return) comes from. */
+  src: BestSrc;
 }
 
 let choices: Choice[] = [];
@@ -30,11 +35,11 @@ function buildChoices(holdings: Holding[], pension: PensionFund[]): Choice[] {
   holdings.forEach((h, i) => {
     // Cash and the app's own reinvestment line have no fee or return to compare.
     if (h.synthetic || h.type === 'Cash' || !(h.value > 0)) return;
-    out.push({ key: 'h:' + (h.id || i), label: h.name, amount: h.value, ret: h.ret, fee: h.feePct ?? 0 });
+    out.push({ key: 'h:' + (h.id || i), label: h.name, amount: h.value, ret: h.ret, fee: h.feePct ?? 0, src: bestSource(h) });
   });
   pension.forEach((p, i) => {
     if (!(p.balance > 0)) return;
-    out.push({ key: 'p:' + i, label: p.name, amount: p.balance, ret: p.returnPct, fee: p.accumulationFeePct });
+    out.push({ key: 'p:' + i, label: p.name, amount: p.balance, ret: p.returnPct, fee: p.accumulationFeePct, src: bestSource(p) });
   });
   return out;
 }
@@ -44,6 +49,15 @@ function fillSelect(id: string, keep: string): void {
   s.innerHTML = choices.map((c) => `<option value="${esc(c.key)}">${esc(c.label)} · ${pct(c.fee)}</option>`).join('')
     + `<option value="custom">${esc(t('fcCustom'))}</option>`;
   s.value = choices.some((c) => c.key === keep) || keep === 'custom' ? keep : 'custom';
+}
+
+/** Under a side's return: where the picked holding's best 5-year return comes from (hidden once the return is edited, or for your own numbers). */
+function srcLine(side: 'A' | 'B'): void {
+  const c = choices.find((x) => x.key === $<HTMLSelectElement>('fc' + side).value);
+  const el = $('fcSrc' + side);
+  const same = c && Math.abs(num('fcR' + side) - Math.round(c.ret * 100) / 100) < 0.005;
+  el.textContent = c && same ? t('bsLine', { s: t(BS[c.src]) }) : '';
+  el.title = t('bsWhat');
 }
 
 /** Copies a picked holding's figures into that side's fields (and the amount, for A). */
@@ -109,6 +123,8 @@ function update(): void {
   const B = { ret: num('fcRB'), fee: num('fcFB') };
   const c = compareFees(amount, monthly, years, A, B);
   last = c;
+  srcLine('A');
+  srcLine('B');
   $('fcNetA').textContent = pct(c.netA);
   $('fcNetB').textContent = pct(c.netB);
 

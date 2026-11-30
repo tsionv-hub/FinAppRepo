@@ -173,6 +173,7 @@
 <details class="tpcalc"><summary data-t="tcT"></summary><div id="tpCalc"></div></details>
 <div class="tphead"><span class="lbl" id="tpCount"></span><span class="tpq"><button type="button" class="s" id="tpFunds" data-t="tpFundsB"></button><button type="button" class="s" id="tpAll" data-t="tpAllB"></button><button type="button" class="s" id="tpNoneB" data-t="tpNoneB2"></button></span></div>
 <div class="tplist" id="tpList"></div>
+<p class="dnote" id="tpSrc"></p>
 </details>
 <details class="card" id="tFees"><summary><span class="ttl"><span class="pi">🏷️</span><h2 data-t="tfT"></h2></span><button type="button" class="hq" data-help="tfees" aria-label="?">🤔</button></summary>
 <p class="lbl" data-t="tfLede"></p>
@@ -189,11 +190,11 @@
 <div class="fcsides">
 <div class="fcside a"><label for="fcA"><i class="sw c1"></i> <span data-t="fcSideA"></span></label><select id="fcA"></select>
 <div class="row"><div><label for="fcRA">📈 <span data-t="fcRet"></span></label><input type="number" id="fcRA" step="0.1" inputmode="decimal"></div><div><label for="fcFA">🏷️ <span data-t="fcFee"></span></label><input type="number" id="fcFA" step="0.01" min="0" inputmode="decimal"></div></div>
-<div class="fcnet"><span data-t="fcNet"></span> <b id="fcNetA"></b></div></div>
+<div class="fcsrc" id="fcSrcA"></div><div class="fcnet"><span data-t="fcNet"></span> <b id="fcNetA"></b></div></div>
 <button type="button" class="s fcswap" id="fcSwap" data-t="fcSwap"></button>
 <div class="fcside b"><label for="fcB"><i class="sw c2"></i> <span data-t="fcSideB"></span></label><select id="fcB"></select>
 <div class="row"><div><label for="fcRB">📈 <span data-t="fcRet"></span></label><input type="number" id="fcRB" step="0.1" inputmode="decimal"></div><div><label for="fcFB">🏷️ <span data-t="fcFee"></span></label><input type="number" id="fcFB" step="0.01" min="0" inputmode="decimal"></div></div>
-<div class="fcnet"><span data-t="fcNet"></span> <b id="fcNetB"></b></div></div>
+<div class="fcsrc" id="fcSrcB"></div><div class="fcnet"><span data-t="fcNet"></span> <b id="fcNetB"></b></div></div>
 </div></section>
 <section class="fcstep"><h3><span class="fcn">2</span> 💰 <span data-t="fcStep2"></span></h3>
 <div class="row"><div><label for="fcAmt" data-t="fcAmt"></label><input type="number" id="fcAmt" inputmode="numeric" step="1000" min="0"></div><div><label for="fcDep" data-t="fcDep"></label><input type="number" id="fcDep" inputmode="numeric" step="100" min="0" value="0"></div></div>

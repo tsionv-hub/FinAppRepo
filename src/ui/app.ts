@@ -344,7 +344,7 @@ function tracksSection(x: { db: 'gemel' | 'bituach' | 'pensia'; official?: { id:
       continue;
     }
     body += `<div class="oft"><b>${t('ofTrack', { n: id })}</b> · ${esc(o.name)}${share}${o.db !== x.db ? ' · ' + DBNAME[o.db] : ''}</div>`
-      + row(t('ofAvg5'), o.avg5 != null ? pct(o.avg5) : o.avg3 != null ? t('ofNo5a') : x.blank ? t('ofNo5d', { r: pct(DEFAULT_FUND_RET) }) : t('ofNo5', { r: pct(x.retSheet) }))
+      + row(t('ofAvg5'), o.avg5 != null ? pct(o.avg5) : x.blank ? t('ofNo5d', { r: pct(DEFAULT_FUND_RET) }) : t('ofNo5', { r: pct(x.retSheet) }))
       + row(t('ofAvg3'), pct(o.avg3)) + row(t('ofYtd', { d: period(o.period) }), pct(o.ytd))
       + row(t(x.feeLabel), pct(o.fee) + (x.feeYours != null ? ' · ' + t('ofYours', { f: pct(x.feeYours) }) : ''))
       + row(t('ofStocks'), pct(o.stocksPct, 1)) + row(t('ofAbroad'), pct(o.foreignPct, 1));
@@ -636,7 +636,7 @@ export function tmView(): void {
       const pre = x.b / infl;
       const post = (x.b - taxOf(h, x.b, x.d, p.cgTax, p.incomeTax)) / infl;
       const inc = h.type === 'Pension' ? false : h.type === 'Stocks (unvested)' ? p.countUnvested : h.include;
-      const meta = esc(ty(h.type)) + (h.synthetic ? ' · ' + t('avgr', { r: h.ret.toFixed(1) }) : ' · ' + t('r5') + ' ' + h.ret.toFixed(1) + '%' + (h.official?.some((x) => x.o?.avg5 != null || x.o?.avg3 != null) ? ' ' + t('ofMark') : '') + noOff(h))
+      const meta = esc(ty(h.type)) + (h.synthetic ? ' · ' + t('avgr', { r: h.ret.toFixed(1) }) : ' · ' + t('r5') + ' ' + h.ret.toFixed(1) + '%' + (h.official?.some((x) => x.o?.avg5 != null) ? ' ' + t('ofMark') : '') + noOff(h))
         + (h.vendor ? ' · ' + esc(h.vendor) : '') + (h.owner ? ' · ' + esc(h.owner) : '') + (inc ? '' : ' · ' + t('sepn'));
       return `<div class="g" data-h="${i}"><div class="gh"><div><b>${esc(h.synthetic ? t('sre') : h.name)}</b>${retPill(h)}<div class="lbl">${meta}</div></div><div><div>${t('legPre')} ${f(pre)}</div>${h.type === 'Pension' ? '' : `<div class="lbl">${t('legPost')} ${f(post)}</div>`}</div></div></div>`;
     });
@@ -873,7 +873,7 @@ function renderSoon(): void {
 const noOff = (x: { noRet?: boolean }) => (x.noRet && officialState !== 'loading' ? ` · <span class="bad">${t('noOff')}</span>` : '');
 /** Left-to-right inside Hebrew text. */
 const ltr = (s: string) => `⁦${s}⁩`;
-const SRC = { avg5: 'srcAvg5', avg3: 'srcAvg3', sheet: 'srcSheet', default: 'srcDef' } as const;
+const SRC = { avg5: 'srcAvg5', sheet: 'srcSheet', default: 'srcDef' } as const;
 /** The return used, with its working: each track's % (and source) × share, or the single figure and its source. */
 function retCalc(r: number, parts: RetPart[] | undefined, blankCell?: boolean, synthetic?: boolean): string {
   if (synthetic) return pct(r);

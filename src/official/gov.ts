@@ -147,20 +147,32 @@ export async function fetchOfficial(H: Holding[], fetchFn: typeof fetch = fetch,
 }
 
 /**
- * Sets each looked-up holding's return from the official figures, weighted by each track's share.
- * Per track: the 5-year yearly average, else the 3-year one, else the sheet's return_5y_avg_pct,
- * else (blank cell) DEFAULT_FUND_RET, which sets `noRet` (SPEC v1.35). Fees stay as in the sheet.
+ * Sets each looked-up holding's return to its best 5-year return, weighted by each track's share.
+ * Per track: the official 5-year yearly average, else the sheet's return_5y_avg_pct (an estimate),
+ * else (blank cell) DEFAULT_FUND_RET, which sets `noRet` (SPEC v1.35, v1.39). Fees stay as in the sheet.
  * Pension funds the same way (Pensia-Net; fallback yearly_return_pct).
  * Safe to call again: it always starts from the sheet's return.
  */
+/** Where a holding's or fund's best 5-year return comes from: all official, partly official, the sheet's estimate, or the default. */
+export type BestSrc = 'official' | 'mixed' | 'estimate' | 'default';
+export function bestSource(x: { retParts?: RetPart[]; noRet?: boolean }): BestSrc {
+  const ps = x.retParts;
+  if (!ps?.length) return x.noRet ? 'default' : 'estimate';
+  const n5 = ps.filter((p) => p.src === 'avg5').length;
+  if (n5 === ps.length) return 'official';
+  if (n5 > 0) return 'mixed';
+  return ps.every((p) => p.src === 'default') ? 'default' : 'estimate';
+}
+
 export function applyOfficial(H: Holding[], map: Map<string, Official>, P: PensionFund[] = []): void {
   /** Weighted return over the tracks; `sheet` null = blank cell. */
   const blend = (tracks: { w: number; o: Official | null }[], sheet: number | null) => {
+    // The best 5-year return per track (SPEC v1.39): official 5-year, else the sheet's estimate, else the default.
+    // The 3-year figure is not used here: over a few strong years it overstates long-term growth (it stays in the pill).
     const parts: RetPart[] = tracks.map((x) =>
       x.o?.avg5 != null ? { w: x.w, v: x.o.avg5, src: 'avg5' }
-        : x.o?.avg3 != null ? { w: x.w, v: x.o.avg3, src: 'avg3' }
-          : sheet != null ? { w: x.w, v: sheet, src: 'sheet' }
-            : { w: x.w, v: DEFAULT_FUND_RET, src: 'default' });
+        : sheet != null ? { w: x.w, v: sheet, src: 'sheet' }
+          : { w: x.w, v: DEFAULT_FUND_RET, src: 'default' });
     return { r: parts.reduce((a, x) => a + x.w * x.v, 0), miss: parts.some((x) => x.src === 'default'), parts };
   };
   for (const h of H) {

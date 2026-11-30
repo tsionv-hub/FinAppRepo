@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOfficial, costParts, costTotal, dbFor, fetchOfficial, fundIds, fundTracks, latest, shares } from '../src/official/gov';
+import { applyOfficial, bestSource, costParts, costTotal, dbFor, fetchOfficial, fundIds, fundTracks, latest, shares } from '../src/official/gov';
 import { DEFAULT_FUND_RET, parseHoldings, parsePension } from '../src/model';
 
 // Made-up fund numbers and figures.
@@ -41,12 +41,14 @@ describe('official fund data', () => {
     applyOfficial(H, map);
     expect(H[0].ret).toBe(8);
     expect(H[0].retSheet).toBe(6);
-    expect(H[1].ret).toBe((10 + 9) / 2); // 333 has no 5-year figure: its 3-year 9
+    expect(H[1].ret).toBe((10 + 5) / 2); // 333 has no 5-year figure: the sheet's estimate 5 (its 3-year 9 is not used)
     expect(H[1].noRet).toBe(false);
+    expect(bestSource(H[1])).toBe('mixed');
+    expect(bestSource(H[0])).toBe('official');
     expect(H[2].official).toBeUndefined(); // bank: never looked up
     expect(H[3].official).toBeUndefined(); // no fund number
     const re = H.find((h) => h.synthetic)!;
-    expect(re.ret).toBeCloseTo((100000 * 8 + 50000 * 9.5 + 20000 * 7) / 170000, 6);
+    expect(re.ret).toBeCloseTo((100000 * 8 + 50000 * 7.5 + 20000 * 7) / 170000, 6);
     applyOfficial(H, new Map()); // again, with nothing found: back to the sheet
     expect(H[0].ret).toBe(6);
     expect(H[0].official).toEqual([{ id: 111, w: 1, o: null }]);
@@ -85,28 +87,30 @@ describe('blank return cells (v1.35)', () => {
     expect(H[0]).toMatchObject({ ret: DEFAULT_FUND_RET, retBlank: true, noRet: true });
     expect(H[1]).toMatchObject({ ret: 0, retBlank: true, noRet: false });
   });
-  it('official 5-year, else 3-year, else the default (flagged)', () => {
+  it('official 5-year, else the default (flagged); never the 3-year figure', () => {
     const H = rows();
     const both = new Map([
       ['gemel:111', latest('gemel', [rec(111, 202610, 8)]).get(111)!],
       ['gemel:222', latest('gemel', [rec(222, 202610, null)]).get(222)!],
     ]);
     applyOfficial(H, both);
-    expect(H[0].ret).toBe((8 + 9) / 2);
-    expect(H[0].noRet).toBe(false);
+    expect(H[0].ret).toBe((8 + DEFAULT_FUND_RET) / 2);
+    expect(H[0].noRet).toBe(true);
+    expect(bestSource(H[0])).toBe('mixed');
+    expect(bestSource(H[2])).toBe('default');
     applyOfficial(H, new Map([['gemel:111', both.get('gemel:111')!]]));
     expect(H[0].ret).toBe((8 + DEFAULT_FUND_RET) / 2);
     expect(H[0].retParts).toEqual([{ w: 0.5, v: 8, src: 'avg5' }, { w: 0.5, v: DEFAULT_FUND_RET, src: 'default' }]);
     expect(H[0].noRet).toBe(true);
     expect(H[2].noRet).toBe(true); // no fund number, blank cell
-    applyOfficial(H, both);
+    applyOfficial(H, new Map([['gemel:111', both.get('gemel:111')!], ['gemel:222', latest('gemel', [rec(222, 202610, 7)]).get(222)!]]));
     expect(H[0].noRet).toBe(false);
   });
-  it('pension: same chain', () => {
+  it('pension: same chain (no 3-year step)', () => {
     const P = parsePension([['name', 'current_amount_ILS', 'yearly_return_pct', 'fund_number'], ['P1', 1000, '', '(555,100%)']]);
     expect(P[0]).toMatchObject({ returnPct: DEFAULT_FUND_RET, noRet: true });
     applyOfficial([], new Map([['pensia:555', latest('pensia', [rec(555, 202610, null, { AVG_ANNUAL_YIELD_TRAILING_3YRS: 7 })]).get(555)!]]), P);
-    expect(P[0]).toMatchObject({ returnPct: 7, noRet: false });
+    expect(P[0]).toMatchObject({ returnPct: DEFAULT_FUND_RET, noRet: true });
   });
 });
 
