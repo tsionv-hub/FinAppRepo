@@ -30,6 +30,8 @@ export const KEYS = {
   ofcPeriod: P + 'ofc_period',
   /** Drive backups turned on (v1.43): sign-in also asks for drive.file. A choice, not a secret. */
   drive: P + 'drive',
+  /** Time of the last Drive backup per sheet, {sheetId: ISO}, for the line under the Backups button. */
+  bkLast: P + 'bk_last',
 } as const;
 
 function ls(): Storage | null {

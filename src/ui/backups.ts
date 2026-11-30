@@ -7,6 +7,7 @@ import { SheetsClient } from '../sheets/api';
 import { DriveClient, type DriveFile } from '../sheets/drive';
 import { backupName, backupToDrive, listAllBackups, listBackups, makeBackup, monthlyDue, parseBackup, readForBackup, restoreOver, restoreToNew, type Backup, type BackupKind } from '../sheets/backup';
 import { t } from './i18n';
+import { get, KEYS, set } from '../storage';
 
 export interface BackupDeps {
   client: () => SheetsClient | null;
@@ -29,6 +30,29 @@ const KIND: Record<BackupKind, string> = { monthly: 'bkMonthly', import: 'bkImpo
 const kindText = (k: string | undefined) => t((KIND[(k ?? 'manual') as BackupKind] ?? 'bkManual') as 'bkMonthly');
 const kb = (n: string | number | undefined) => (n == null ? '' : Math.max(1, Math.round(+n / 1024)) + ' KB');
 
+/** The line under the Backups button: "Last backup …", "No backups yet", or "Drive backups are off". */
+function lastMap(): Record<string, string> {
+  try {
+    return JSON.parse(get(KEYS.bkLast) || '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+function rememberLast(sheet: string, iso: string | null): void {
+  const m = lastMap();
+  if (iso) m[sheet] = iso;
+  else delete m[sheet];
+  set(KEYS.bkLast, JSON.stringify(m));
+  showLastLine();
+}
+export function showLastLine(): void {
+  const el = document.getElementById('bkLast2');
+  const c = deps?.client();
+  if (!el || !c) return;
+  const iso = lastMap()[c.id];
+  el.textContent = !driveWanted() ? t('bkLineOff') : iso ? t('bkLine', { d: when(iso) }) : t('bkLineNone');
+}
+
 /** Sheets this session already checked for a monthly backup. */
 const checked = new Set<string>();
 
@@ -41,7 +65,10 @@ export function autoBackup(version: string): void {
   if (!c || deps.demo() || !driveWanted() || !hasDrive() || checked.has(c.id)) return;
   checked.add(c.id);
   listBackups(drive(), c.id)
-    .then((files) => (monthlyDue(files, new Date()) ? backupToDrive(c, drive(), 'monthly', version) : null))
+    .then((files) => {
+      rememberLast(c.id, files[0]?.createdTime ?? null);
+      return monthlyDue(files, new Date()) ? backupToDrive(c, drive(), 'monthly', version).then((f) => rememberLast(c.id, f.createdTime)) : null;
+    })
     .catch(() => checked.delete(c.id));
 }
 
@@ -49,7 +76,7 @@ export function autoBackup(version: string): void {
 export function backupAfterImport(version: string): void {
   const c = deps?.client();
   if (!c || deps.demo() || !hasDrive()) return;
-  backupToDrive(c, drive(), 'import', version).catch(() => {
+  backupToDrive(c, drive(), 'import', version).then((f) => rememberLast(c.id, f.createdTime)).catch(() => {
     /* not critical */
   });
 }
@@ -92,6 +119,7 @@ async function fillList(): Promise<void> {
     return;
   }
   const mine = files.filter((f) => f.appProperties?.sheet === c?.id);
+  if (c) rememberLast(c.id, mine[0]?.createdTime ?? null);
   if ($('bkLast')) $('bkLast').textContent = mine.length ? ' · ' + t('bkLastT', { d: when(mine[0].createdTime) }) : ' · ' + t('bkNone');
   // This sheet's backups first, then other sheets'.
   const order = [...mine, ...files.filter((f) => f.appProperties?.sheet !== c?.id)];
@@ -134,7 +162,8 @@ function wire(): void {
     ($('bkNow') as HTMLButtonElement).disabled = true;
     msg('⏳ ' + t('bkWorking'));
     try {
-      await backupToDrive(c, drive(), 'manual', version);
+      const f = await backupToDrive(c, drive(), 'manual', version);
+      rememberLast(c.id, f.createdTime);
       msg('✅ ' + t('bkDone'));
       await fillList();
     } catch (e) {
@@ -211,7 +240,7 @@ function confirmView(b: Backup, f: DriveFile | null): void {
     msg('⏳ ' + t('bkRestoring'));
     try {
       // A copy of how the sheet is now comes first: to Drive, or else to the phone.
-      if (hasDrive()) await backupToDrive(c, drive(), 'pre-restore', version);
+      if (hasDrive()) rememberLast(c.id, (await backupToDrive(c, drive(), 'pre-restore', version)).createdTime);
       else {
         const { title, tabs } = await readForBackup(c);
         saveFile(makeBackup(title, tabs, 'pre-restore', version));

@@ -35,6 +35,7 @@ const accCol = (holdingsRows[0] as string[]).indexOf('account_number');
 holdingsX.forEach((r) => r[0] === 'H2' && (r[accCol] = '7712345'));
 let govCalls = 0;
 let peerCalls = 0;
+let sheetsDelay = 0;
 const driveCalls: string[] = [];
 let driveFiles: { id: string; name: string; createdTime: string; size: string; appProperties: Record<string, string>; content: string }[] = [];
 // Cells that are formulas in the mock sheet (as typed): Broker C's deposited_amount.
@@ -153,6 +154,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
     sheetCalls++;
     if (r.headers()['authorization'] !== 'Bearer FAKE') badAuth++;
     // Mocked routes still answer under setOffline, so drop the request like a dead network would.
+    if (sheetsDelay) await new Promise((res) => setTimeout(res, sheetsDelay));
     if (sheetsMode === 'offline') return route.abort('internetdisconnected');
     if (sheetsMode === 'ratelimit') return route.fulfill({ status: 429, json: { error: { message: 'Quota exceeded' } } });
     if (r.method() !== 'GET') {
@@ -283,8 +285,14 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.fill('#cid', CLIENT);
   await page.click('#cidGo');
   ok(await page.isVisible('#setupSign'), 'then asks to sign in');
+  ok(await page.isVisible('#autoBox') && (await txt('#autoUri')).startsWith('http'), 'the sign-in screen offers automatic sign-in, with the redirect address to register');
   await page.screenshot({ path: OUT + '/setup-sign.png' });
+  sheetsDelay = 700;
   await page.click('#signIn');
+  await page.waitForFunction(() => /Signed in with Google\. Reading your sheet/.test(document.getElementById('msg')!.textContent!));
+  ok(!(await page.isVisible('#signIn')) && !(await page.isVisible('#setupSign')) && !(await page.isVisible('#setupMore')), 'after signing in the button is gone: "✅ Signed in with Google. Reading your sheet…"');
+  await page.screenshot({ path: OUT + '/signed-in-loading.png' });
+  sheetsDelay = 0;
   await page.waitForSelector('#setupCheck:not([hidden])');
   ok((await txt('#chkSum')).includes('Everything'), 'sheet check passes: ' + (await txt('#chkSum')));
   ok((await page.locator('#chkList .ck').count()) === 9, 'checklist lists the seven tabs (Loans, Deposits and Grants included) and the missing optional group and expected_yearly_cost columns');
@@ -1001,6 +1009,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.waitForSelector('#app:not([hidden])');
   await page.waitForTimeout(500);
   ok(driveCalls.length === 0, 'Drive is not touched until backups are turned on');
+  ok((await txt('#bkLast2')) === 'Drive backups are off' && (await page.isVisible('#bkLine')), 'the Backups button has its own line, saying backups are off');
   await page.click('#bkBtn');
   ok((await txt('#dlgB')).includes('Off') && (await page.isVisible('#bkOnB')), 'the Backups window: off, with a Turn on button and what the permission allows');
   await page.click('#bkOnB');
@@ -1013,6 +1022,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok(up.appProperties.sheet === SHEET && up.appProperties.kind === 'manual' && upB.app === 'finance-planner' && upB.tabs.Holdings.length === tabs.Holdings.length && Object.keys(upB.tabs).includes('Goals') && /^Finance Planner backup \d{4}-\d\d-\d\d \d{4} manual - Test sheet\.json$/.test(up.name), 'Back up now: every tab, as a small JSON file in the Drive folder: ' + up.name);
   await page.waitForSelector('#bkList [data-bk]');
   ok((await page.locator('#bkList .bkrow').count()) === driveFiles.length, 'the list shows the backups');
+  ok(/^Last backup: \d+ \w+ \d{4}/.test(await txt('#bkLast2')), 'the line under the button shows the last backup: ' + (await txt('#bkLast2')));
   await page.click('#bkList [data-bk]');
   await page.waitForSelector('#bkNew');
   ok(/Holdings/.test(await txt('#dlgB')) && /Goals/.test(await txt('#dlgB')), 'picking a backup shows what is in it and the two ways to restore');
