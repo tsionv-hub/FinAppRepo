@@ -342,6 +342,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.click('#tProj summary h2');
   await page.waitForSelector('#tpList .tpi');
   const tpN = await page.locator('#tpList .tpi').count();
+  ok(/(🏛️|✏️|⚪) [\d.]+%/.test(await txt('#tpList .tpi:first-child .tpr')) && (await txt('#tpSrc')).startsWith('Best 5-year return:'), 'each line in the list shows where its best 5-year return comes from');
   ok(tpN >= 4 && (await page.locator('#tpChart svg path').count()) === (await page.locator('#tpList .tpi:not(.off)').count()) && (await page.locator('#tpList .tpi.off').count()) >= 1, 'holdings side by side: one line per shown holding, funds first (cash off): ' + (await txt('#tpCount')));
   const endAbs = await txt('#tpList .tpi:first-child b');
   await page.click('#tpNorm');
@@ -349,7 +350,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.click('#tpList .tpi.off');
   ok((await page.locator('#tpList .tpi.off').count()) === (await page.locator('#tpList .tpi').count()) - (await page.locator('#tpChart svg path').count()), 'tapping a name in the list shows its line');
   await page.evaluate(() => ((document.querySelector('#tProj .tpcalc') as HTMLDetailsElement).open = true));
-  ok(/Value after N years = ₪100,000 × \(1 \+ r\)N/.test(await txt('#tpCalc')) && /For example, .+:r = .+ = [\d.]+%₪100,000 × \(1 \+ [\d.]+%\)20 = ₪[\d,]+/.test(await txt('#tpCalc')), '🧮 How it’s calculated: the formula, worked through for the top line: ' + (await txt('#tpCalc .tcx')));
+  ok(/Value after N years = ₪100,000 × \(1 \+ r\)N/.test(await txt('#tpCalc')) && /For example, .+: \(Best 5-year return: 🏛️ official 5-year\)r = .+ = [\d.]+%₪100,000 × \(1 \+ [\d.]+%\)20 = ₪[\d,]+/.test(await txt('#tpCalc')), '🧮 How it’s calculated: the formula, worked through for the top line: ' + (await txt('#tpCalc .tcx')));
   const topGross0 = await txt('#tpList .tpi:first-child b');
   await page.click('#tpBasis [data-b=gross]');
   ok((await txt('#tpCalc')).includes('before any fee') && (await txt('#tpList .tpi:first-child b')) !== topGross0, 'the Return choice (before fees) changes every line and the explanation');
@@ -374,6 +375,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok((await page.$eval('#fcDlg', (d) => (d as HTMLDialogElement).open)) && !!fcBox && fcBox.width >= 380 && fcBox.height >= 600, 'the button opens the calculator full screen: ' + JSON.stringify(fcBox));
   const fcOpts = await page.$$eval('#fcA option', (e) => e.map((x) => x.textContent));
   ok(fcOpts.length >= 3 && fcOpts.at(-1) === 'My own numbers' && !fcOpts.some((o) => /Checking/.test(o!)), 'Fees vs return lists the holdings and pension funds (not cash): ' + fcOpts.join(' | '));
+  ok(/^Best 5-year return: (🏛️|✏️|⚪)/.test(await txt('#fcSrcA')), 'Fees vs return shows where A’s return comes from: ' + (await txt('#fcSrcA')));
   ok((await page.inputValue('#fcFA')) !== '' && parseFloat(await page.inputValue('#fcFA')) <= parseFloat(await page.inputValue('#fcFB')) && Number(await page.inputValue('#fcAmt')) > 0, 'it starts with the cheapest holding as A and the priciest as B, with A’s amount');
   await page.fill('#fcRA', '8'); await page.fill('#fcFA', '0.2'); await page.fill('#fcRB', '8.5'); await page.fill('#fcFB', '1'); await page.fill('#fcAmt', '100000'); await page.fill('#fcDep', '0'); await page.fill('#fcYrs', '20');
   ok((await txt('#fcRule')).includes('more than 8.8% a year before fees') && /^B( · .+)? isn’t worth its extra fee$/.test(await txt('#fcVerdict')) && (await txt('#fcEmo')) === '❌' && (await page.locator('#fcC1 svg path').count()) >= 3 && (await page.locator('#fcC2 svg circle').count()) === 1 && (await page.locator('#fcTbl tbody tr').count()) === 5, 'editing the numbers gives the break-even, the verdict, both charts and the cost table: ' + (await txt('#fcVerdict')));
@@ -640,7 +642,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.locator('#pHold').screenshot({ path: OUT + '/holdings-official.png' });
   await page.click('#hl .g:has-text("Invest B")');
   const ob = await txt('#dlgB');
-  ok(ob.includes('Official data (Gemel-Net)') && ob.includes('5-year yearly average9.4%') && ob.includes('In stocks48%') && ob.includes('Your sheet says 8%'), 'popup shows the official figures and the sheet return');
+  ok(ob.includes('Official data (Gemel-Net)') && ob.includes('5-year yearly average9.4%') && ob.includes('In stocks48%') && ob.includes('else your estimate (8%)') && ob.includes('Best 5-year return'), 'popup shows the official figures and the sheet return');
   await page.click('#dlgX');
   await page.click('#hl .g:has-text("Savings D")');
   const sb = await txt('#dlgB');
@@ -714,7 +716,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.click('#hl .g:has-text("Pension 1")');
   ok((await txt('#dlgB')).includes('At pension age (67)'), 'pension fund popup shows the pension-age projection');
   const pb = await txt('#dlgB');
-  ok(pb.includes('Official data (Pensia-Net)') && pb.includes('Mock fund 44 · 50% of this holding') && pb.includes('not found in Pensia-Net') && /Yearly return\u2066?7\.5% \(official 5y\) × 50% \+ 5% \(your sheet\) × 50% = 6\.25%/.test(pb), 'pension fund: official Pensia-Net data, weighted, with its working: ' + pb.match(/Yearly return[^=]*= [\d.]+%/)?.[0]);
+  ok(pb.includes('Official data (Pensia-Net)') && pb.includes('Mock fund 44 · 50% of this holding') && pb.includes('not found in Pensia-Net') && /Yearly return\u2066?7\.5% \(official 5y\) × 50% \+ 5% \(estimate\) × 50% = 6\.25%/.test(pb), 'pension fund: official Pensia-Net data, weighted, with its working: ' + pb.match(/Yearly return[^=]*= [\d.]+%/)?.[0]);
   ok(pb.includes('Expected yearly costnot known yet (?)') && pb.includes('fund 1 (50%)0.3%') && pb.includes('fund 2 (50%)?'), 'expected yearly cost per fund, "?" shown as not known');
   await page.click('#dlgX');
   await page.click('#goals .g:has-text("Car")');

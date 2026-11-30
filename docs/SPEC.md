@@ -28,7 +28,7 @@ id, name, vendor, account_number, owner, type, investment_style, investment_trac
 - `type`: Study fund, Investment fund, Savings plan, Brokerage, Cash, Stocks, Stocks (unvested). Pension is not in this tab.
 - `tax_type`: none, capital_gain, income (blank = none). `include_in_total`: 1/0 (blank = 1).
 - Value ILS = current_amount × FX of currency. Deposited ILS = deposited_amount × FX; blank = value (gain 0).
-- **The return used** is the official 5-year average when the holding has a fund number with one (12.12), else its official 3-year average, else `return_5y_avg_pct`; a blank cell means "no figure of my own" and uses 6% for funds (0% for cash and stocks), flagged "no official return data" (v1.35). In both cases it is before the personal management fee, so the projection uses return × scenario factor − `management_fee_pct` (12.17).
+- **The return used** is the official 5-year average when the holding has a fund number with one (12.12), else `return_5y_avg_pct` (an estimate); together this is the **best 5-year return** (v1.39); a blank cell means "no figure of my own" and uses 6% for funds (0% for cash and stocks), flagged "no official return data" (v1.35). In both cases it is before the personal management fee, so the projection uses return × scenario factor − `management_fee_pct` (12.17).
 - Stock rows: current_amount is a sheet formula quantity × GOOGLEFINANCE(ticker,"price"); the app only reads numbers and never calls a market API.
 - Never display or log full account numbers; the app does not need them.
 
@@ -259,7 +259,7 @@ A holding with deposits in the Deposits tab shows its own yearly return so far n
 - The Intel shares' whole value is taxed at the marginal rate. Under section 102 the growth after the grant would be capital gain.
 - Withdrawals are proportional, not the most tax-efficient order.
 - An investment provident fund taken as an annuity after 60 is tax free; the model treats it as a lump-sum sale.
-- Projected returns: a fund with no official 5-year figure (a track under 5 years old) uses its official 3-year average (v1.35; before, the sheet's figure), never its year-to-date return.
+- Projected returns: a fund with no official 5-year figure (a track under 5 years old) uses the sheet's estimate (`return_5y_avg_pct`), not its 1–3-year history, which would overstate long-term growth (v1.39; v1.35–1.38 used the 3-year average).
 
 ### 12.18 Inflation on by default; tax document (v1.22)
 - **Inflation:** the app always starts with inflation on, whatever `inflation_enabled` says (blank now also means on). Turning it off opens a dialog that explains why: savings look bigger, pension tax is too high, and capital gains are taxed in full. It offers "Keep it on" as the main button and "Turn off anyway". Turning it back on is one tap. Off is a what-if for the session and is never saved.
@@ -328,10 +328,19 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 
 **v1.35 (Official returns first; blank return cells):**
 - A blank `return_5y_avg_pct` (Holdings) or `yearly_return_pct` (Pension) no longer means 0%: it means "no figure of my own". Funds (study funds, investment funds, savings plans, brokerage, pension) then use `DEFAULT_FUND_RET` = 6%; cash and stocks use 0% as before.
-- The projection's per-track chain (`applyOfficial`): official 5-year average → official 3-year average → the sheet's figure → 6%. The year-to-date figure is used by the pill only.
+- The projection's per-track chain (`applyOfficial`): official 5-year average → official 3-year average → the sheet's figure → 6% (v1.39 dropped the 3-year step). The year-to-date figure is used by the pill only.
 - Any part of a return taken from the 6% default shows "no official return data" on the holding or pension fund in the Holdings panel (not while official data is loading).
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
+
+**v1.39 (Best 5-year return):** one definition, used by the projection and every tool:
+- Per track: the **official 5-year average** (Gemel-Net, Bituach-Net, Pensia-Net); else the sheet's `return_5y_avg_pct`, now treated as an **estimate**; else **6%**, flagged "no official return data". Weighted by track share.
+- The 3-year figure is no longer used for planning. It stays in the return pill.
+- Where it comes from (`bestSource` in `src/official/gov.ts`): 🏛️ official, 🏛️✏️ official + estimate, ✏️ estimate, ⚪ default.
+  - Holdings side by side: shown on each line and in the worked example.
+  - Fees vs return: shown under each side's return while it is the picked holding's own figure.
+- The details popup row is named "Best 5-year return"; the edit form's field is "Estimated 5-year return".
+- Sheet estimates (owner's data, not in the repo) come from official peers: the average official 5-year return of tracks of the same kind (stock, age-based, global index) at other companies.
 
 **v1.38 (Holdings side by side: methods and explanation):**
 - **Method** (applies to every line):

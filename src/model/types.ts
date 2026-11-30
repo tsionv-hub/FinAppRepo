@@ -62,7 +62,7 @@ export interface Holding {
 export interface RetPart {
   w: number;
   v: number;
-  src: 'avg5' | 'avg3' | 'sheet' | 'default';
+  src: 'avg5' | 'sheet' | 'default';
 }
 
 /** One fund or track's latest month in Gemel-Net / Bituach-Net (data.gov.il). Percent values. */

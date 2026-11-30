@@ -4,7 +4,9 @@
 
 import { netReturn, shortName, type Holding, type PensionFund } from '../model';
 import { t } from './i18n';
-import { costTotal } from '../official/gov';
+import { bestSource, costTotal, type BestSrc } from '../official/gov';
+const BS = { official: 'bsOfficial', mixed: 'bsMixed', estimate: 'bsEstimate', default: 'bsDefault' } as const;
+const ICON: Record<BestSrc, string> = { official: '🏛️', mixed: '🏛️✏️', estimate: '✏️', default: '⚪' };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -55,6 +57,8 @@ interface Line {
   h?: Holding;
   /** Pension fund index. */
   pi?: number;
+  /** Where the best 5-year return comes from. */
+  src: BestSrc;
 }
 
 /** 🌱 growth only, or 🗓️ the balance from the main projection (savings, goals, withdrawals). */
@@ -82,13 +86,13 @@ function buildLines(c: Ctx): Line[] {
     if (h.synthetic || !(h.value > 0)) return;
     const fee = h.feePct ?? 0;
     const net = basis === 'scen' ? netReturn(h, c.factor) : basis === 'full' ? h.ret - fee : h.ret;
-    out.push({ key: 'h:' + (h.id || i), name: shortName(h), kind: h.type, start: h.value, ret: h.ret, fee, net, fund: FUND_TYPES.includes(h.type), h });
+    out.push({ key: 'h:' + (h.id || i), name: shortName(h), kind: h.type, start: h.value, ret: h.ret, fee, net, fund: FUND_TYPES.includes(h.type), h, src: bestSource(h) });
   });
   c.pension.forEach((p, i) => {
     if (!(p.balance > 0)) return;
     // The pension projection uses the full return (no scenario share), less the fee on balance.
     const net = basis === 'gross' ? p.returnPct : p.returnPct - p.accumulationFeePct;
-    out.push({ key: 'p:' + i, name: p.name, kind: 'Pension', start: p.balance, ret: p.returnPct, fee: p.accumulationFeePct, net, fund: true, pi: i });
+    out.push({ key: 'p:' + i, name: p.name, kind: 'Pension', start: p.balance, ret: p.returnPct, fee: p.accumulationFeePct, net, fund: true, pi: i, src: bestSource(p) });
   });
   return out;
 }
@@ -145,11 +149,12 @@ function drawProj(): void {
     const l = lines[i], st = style(i), off = hidden.has(l.key);
     return `<button type="button" class="tpi${off ? ' off' : ''}" data-k="${esc(l.key)}" aria-pressed="${!off}">`
       + `<svg width="22" height="10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke="${st.c}" stroke-width="3" stroke-dasharray="${st.dash}"/></svg>`
-      + `<span class="tpn">${esc(l.name)}</span><span class="tpr">${pct(l.net)}</span><b>${short(series[i][yEnd])}</b></button>`;
+      + `<span class="tpn">${esc(l.name)}</span><span class="tpr" title="${esc(t(BS[l.src]))}">${ICON[l.src]} ${pct(l.net)}</span><b>${short(series[i][yEnd])}</b></button>`;
   }).join('');
   const shown = lines.filter((l) => !hidden.has(l.key)).length;
   $('tpCount').textContent = t('tpShown', { n: shown, m: lines.length });
   $('tpNote').textContent = (method === 'proj' && yEnd < years ? t('tpEnds', { y: yEnd }) + ' ' : '') + (infl ? t('tpReal') : '');
+  $('tpSrc').textContent = t('bsLegend');
   $('tpCalc').innerHTML = explain(order.find((i) => !hidden.has(lines[i].key)) ?? order[0]);
 }
 
@@ -170,7 +175,7 @@ function explain(i: number | undefined): string {
         ? (basis === 'gross' ? pct(l.ret) : `${pct(l.ret)} − ${pct(l.fee)}`)
         : basis === 'scen' ? `${pct(l.ret)} × ${+c.factor.toFixed(3)} − ${pct(l.fee)}` : basis === 'full' ? `${pct(l.ret)} − ${pct(l.fee)}` : pct(l.ret);
       const s0 = normalize ? 100000 : l.start;
-      h += `<p class="tcx">🔎 ${esc(t('tcEx', { n: l.name }))}<br><bdi>r = ${r} = <b>${pct(l.net)}</b></bdi><br>`
+      h += `<p class="tcx">🔎 ${esc(t('tcEx', { n: l.name }))} <span class="lbl">(${esc(t('bsLine', { s: t(BS[l.src]) }))})</span><br><bdi>r = ${r} = <b>${pct(l.net)}</b></bdi><br>`
         + `<bdi>${ils(s0)} × (1 + ${pct(l.net)})${sup(yEnd)}${c.inflation ? ' ÷ (1 + ' + pct(c.inflation * 100) + ')' + sup(yEnd) : ''} = <b>${ils(series[i!][yEnd])}</b></bdi></p>`;
     }
     h += `<p>${esc(t('tcNoFlows'))}</p>`;
