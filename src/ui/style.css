@@ -535,5 +535,9 @@ dialog.fsdlg::backdrop { background: rgba(0, 0, 0, .45); }
 .tkl li b { margin-inline-start: 6px; font-variant-numeric: tabular-nums; }
 .tkl li .lbl { margin-inline-start: 6px; }
 .tnwin { margin: 12px 0 8px; padding: 10px 12px; border-radius: 12px; font-size: 14px; font-weight: 600; background: color-mix(in srgb, var(--ok) 10%, var(--card)); border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--ln)); }
-#tnHow { margin-top: 4px; }
 .tntbl td:nth-child(2) .lbl, .tntbl td:nth-child(3) .lbl { text-align: end; }
+.tnamt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: end; }
+.tnamt label { grid-column: 1 / -1; }
+.tnamt input { min-width: 0; }
+@media (max-width: 400px) { .tnamt { grid-template-columns: 1fr; } }
+.tkamt { font-size: 13px; font-weight: 600; color: var(--mu); font-variant-numeric: tabular-nums; }

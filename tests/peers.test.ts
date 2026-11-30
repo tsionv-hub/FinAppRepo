@@ -47,12 +47,11 @@ describe('where to put new money', () => {
     ['H4', 'Bank', 'Cash', 'ILS', 1000, 0, 0, 0, 'none'],
   ], { ILS: 1 });
   const r = placeMoney(H, { amount: 10000, monthly: false, years: 10, factor: 1, cgTax: 0.25, incomeTax: 0.47 });
-  it('same return: the tax-free one wins, and a deposit fee costs', () => {
-    expect(r.map((x) => x.h.name)).toEqual(['Study', 'Invest', 'Policy']);
+  it('study funds, cash are left out; same return: a deposit fee costs; tax on the gain', () => {
+    expect(r.map((x) => x.h.name)).toEqual(['Invest', 'Policy']);
     expect(r[0].gross).toBeCloseTo(10000 * Math.pow(1.075, 10), 4);
-    expect(r[0].tax).toBe(0);
-    expect(r[1].tax).toBeCloseTo((r[1].gross - 10000) * 0.25, 6);
-    expect(r[2].gross).toBeCloseTo(r[1].gross * 0.98, 4);
+    expect(r[0].tax).toBeCloseTo((r[0].gross - 10000) * 0.25, 6);
+    expect(r[1].gross).toBeCloseTo(r[0].gross * 0.98, 4);
   });
   it('monthly: paid in is amount × 12 × years', () => {
     const m = placeMoney(H, { amount: 1000, monthly: true, years: 5, factor: 1, cgTax: 0.25, incomeTax: 0.47 });

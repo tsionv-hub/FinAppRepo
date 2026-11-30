@@ -396,6 +396,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.waitForSelector('#tkBody .tkc');
   const tk = await page.$$eval('#tkBody .tkc', (c) => c.map((x) => x.querySelector('.tkr')!.textContent!));
   ok(tk.length >= 3 && tk.every((r) => /^🏅 #\d+ of \d+ general tracks in .+, by 5-year return$/.test(r)) && peerCalls >= 1 && (await page.locator('#tkBody .tkl li').count()) >= 3, 'Better track finder: each track ranked among its peers, with the best alternatives: ' + tk[0]);
+  ok((await page.$$eval('#tkBody .tkc .tkamt', (e) => e.map((x) => x.textContent!))).every((v) => /^₪[\d,]+( · \d+%)?$/.test(v.replace(/[\u2066\u2069]/g, ''))), 'each finder card shows the amount in that track');
   const tkP = await page.$$eval('#tkBody .tkc', (c) => c.map((x) => x.className));
   ok(tkP[0].includes('q3') || tkP[0].includes('q2'), 'weakest first: ' + tkP.join(' | '));
   await page.click('#tFind summary h2');
@@ -404,6 +405,9 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.fill('#tnAmt', '10000'); await page.fill('#tnYrs', '10');
   const tnKeep = await page.$$eval('#tnRes tbody tr td:last-child bdi', (r) => r.map((x) => Number(x.textContent!.replace(/[^\d]/g, ''))).filter((v, i) => i % 2 === 0));
   ok(/^🏆 Best: .+\. Put in ₪10,000, and after 10 years you’d keep ₪[\d,]+/.test(await txt('#tnRes .tnwin')) && (await page.locator('#tnRes tbody tr').count()) >= 3 && !/(Checking|Intel)/.test(await txt('#tnRes')), 'Where to put new money: ranked by what you keep, no cash or stock grants: ' + (await txt('#tnRes .tnwin')));
+  ok(!(await page.$$eval('#tnRes tbody tr', (r) => r.map((x) => x.textContent!))).some((r) => /Study/.test(r)), 'study funds are left out of Where to put new money');
+  const tnBox = await page.$$eval('#tnAmt, #tnHow button', (e) => e.map((x) => x.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom]));
+  ok(tnBox.every((a, i) => tnBox.every((b, j) => i >= j || a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])), 'the amount box and the Once / Every month buttons don’t overlap');
   await page.click('#tnHow [data-h=monthly]');
   ok(/Put in ₪1,200,000/.test(await txt('#tnRes .tnwin')), 'every month: ₪10,000 × 12 × 10 years paid in');
   const g1 = await page.$$eval('#tnGoal option', (o) => o.map((x) => (x as HTMLOptionElement).value).filter(Boolean));
