@@ -119,11 +119,6 @@
 </details><div class="lbl" id="gm" style="margin:-6px 4px 12px"></div>
 
 <details class="card" id="lnCard" hidden><summary><span class="ttl"><span class="pi">🏦</span><h2 id="lnS"></h2></span><span class="big bad sumr" id="lnTot"></span><button type="button" class="hq" data-help="loans" aria-label="?">🤔</button></summary><div id="lnl"></div><div class="lbl" style="margin-top:8px" data-t="lnPanelN"></div></details>
-<details class="card" id="pFee"><summary><span class="ttl"><span class="pi">⚖️</span><h2 data-t="fcT"></h2></span><button type="button" class="hq" data-help="fee" aria-label="?">🤔</button></summary>
-<p class="lbl fclede" data-t="fcLede"></p>
-<p class="fcteaser" id="fcTeaser"></p>
-<button type="button" class="fcopen" id="fcOpen">⚖️ <span data-t="fcOpen"></span></button>
-</details>
 
 <div class="grp" data-t="gRetire"></div>
 <details class="card" id="pRet"><summary><span class="ttl"><span class="pi">🏖️</span><h2 data-t="erg"></h2></span><span class="sumr" id="retK"></span><button type="button" class="hq" data-help="ret" aria-label="?">🤔</button></summary>
@@ -155,10 +150,36 @@
 <label class="chk"><input type="checkbox" id="uv" checked><span data-t="uvc"></span></label>
 <div class="lbl" style="margin-top:8px" data-t="whatif"></div></details>
 
+<button type="button" class="toolsbtn" id="toolsBtn">🧰 <span data-t="tlBtn"></span></button>
 <div class="foot" id="foot"><button class="s" id="chgSheet" data-t="chg"></button><button class="s" id="tplBtn2" data-t="tpl"></button><button class="s" id="signOut" data-t="out"></button><button class="s" id="forget" data-t="forget"></button></div>
 </div>
 <dialog id="dlg" aria-labelledby="dlgT"><div class="dh"><h2 id="dlgT"></h2><button class="s" id="dlgX" data-t="close"></button></div><div id="dlgB"></div></dialog>
-<dialog id="fcDlg" aria-labelledby="fcDlgT"><div class="fchead"><h2 id="fcDlgT">⚖️ <span data-t="fcT"></span></h2><button class="s" id="fcX" data-t="close"></button></div>
+<dialog id="toolsDlg" class="fsdlg" aria-labelledby="toolsT"><div class="fchead"><h2 id="toolsT">🧰 <span data-t="tlT"></span></h2><button class="s" id="toolsX" data-t="close"></button></div>
+<div class="fcbody">
+<p class="fcintro" data-t="tlIntro"></p>
+<details class="card" id="tFee"><summary><span class="ttl"><span class="pi">⚖️</span><h2 data-t="fcT"></h2></span><button type="button" class="hq" data-help="fee" aria-label="?">🤔</button></summary>
+<p class="lbl fclede" data-t="fcLede"></p>
+<p class="fcteaser" id="fcTeaser"></p>
+<button type="button" class="fcopen" id="fcOpen">⚖️ <span data-t="fcOpen"></span></button>
+</details>
+<details class="card" id="tProj"><summary><span class="ttl"><span class="pi">📈</span><h2 data-t="tpT"></h2></span><button type="button" class="hq" data-help="tproj" aria-label="?">🤔</button></summary>
+<p class="lbl" data-t="tpLede"></p>
+<div class="tpbar"><div class="tpseg" role="group"><button type="button" class="s" id="tpAbs" data-t="tpAbsB"></button><button type="button" class="s" id="tpNorm" data-t="tpNormB"></button></div>
+<div class="tpseg" id="tpYrs" role="group"><button type="button" class="s" data-y="10">10</button><button type="button" class="s" data-y="20">20</button><button type="button" class="s" data-y="30">30</button><span class="lbl" data-t="tpYrsL"></span></div></div>
+<div class="fcwrap"><div class="fcchart" id="tpChart"></div><div class="fctip" id="tpTip" hidden></div></div>
+<p class="dnote" id="tpNote"></p>
+<div class="tphead"><span class="lbl" id="tpCount"></span><span class="tpq"><button type="button" class="s" id="tpFunds" data-t="tpFundsB"></button><button type="button" class="s" id="tpAll" data-t="tpAllB"></button><button type="button" class="s" id="tpNoneB" data-t="tpNoneB2"></button></span></div>
+<div class="tplist" id="tpList"></div>
+</details>
+<details class="card" id="tFees"><summary><span class="ttl"><span class="pi">🏷️</span><h2 data-t="tfT"></h2></span><button type="button" class="hq" data-help="tfees" aria-label="?">🤔</button></summary>
+<p class="lbl" data-t="tfLede"></p>
+<div class="today-stats" id="tfTiles"></div>
+<div class="fctw"><table class="fctbl tftbl" id="tfTbl"></table></div>
+<p class="dnote" data-t="tfNote"></p>
+</details>
+<p class="dnote tlmore" data-t="tlMore"></p>
+</div></dialog>
+<dialog id="fcDlg" class="fsdlg" aria-labelledby="fcDlgT"><div class="fchead"><h2 id="fcDlgT">⚖️ <span data-t="fcT"></span></h2><button class="s" id="fcX" data-t="close"></button></div>
 <div class="fcbody">
 <p class="fcintro" data-t="fcIntro"></p>
 <section class="fcstep"><h3><span class="fcn">1</span> 🥊 <span data-t="fcStep1"></span></h3>
