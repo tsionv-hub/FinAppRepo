@@ -33,8 +33,11 @@ export interface Placement {
   taxType: TaxType;
 }
 
-/** Holdings new money can go into: funds and brokerage with a value (not cash, stock grants or pension). */
-export const PLACE_TYPES = ['Study fund', 'Investment fund', 'Savings plan', 'Brokerage'];
+/**
+ * Holdings new money can go into: investment funds, savings plans and brokerage with a value. Not study funds
+ * (the owner already deposits the yearly maximum), cash, stock grants or pension.
+ */
+export const PLACE_TYPES = ['Investment fund', 'Savings plan', 'Brokerage'];
 
 export function placeMoney(H: Holding[], x: PlaceInput): Placement[] {
   const years = Math.max(1, Math.round(x.years));

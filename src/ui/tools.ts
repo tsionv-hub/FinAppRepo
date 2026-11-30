@@ -318,16 +318,16 @@ const FAMILY: Record<string, string> = {
 };
 const famText = (f: string) => (FAMILY[f] ? t(FAMILY[f] as 'tkfStudy') : t('tkfOther'));
 
-interface FindItem { name: string; share: number; st: Standing; yourFee: number | null }
+interface FindItem { name: string; share: number; st: Standing; yourFee: number | null; /** Money in this track today (the holding's value × its share). */ amount: number }
 
 function drawFind(): void {
   if (!ctx) return;
   const c = ctx;
   const body = $('tkBody');
   // Every official track you hold, with the database it was found in.
-  const want: { name: string; share: number; db: Db; id: number; period: number; fee: number | null }[] = [];
-  for (const h of c.holdings) for (const x of h.official ?? []) if (x.o) want.push({ name: shortName(h), share: x.w, db: x.o.db, id: x.id, period: x.o.period, fee: h.info?.managementFeePct ?? h.feePct ?? null });
-  for (const p of c.pension) for (const x of p.official ?? []) if (x.o) want.push({ name: p.name, share: x.w, db: 'pensia', id: x.id, period: x.o.period, fee: p.accumulationFeePct });
+  const want: { name: string; share: number; db: Db; id: number; period: number; fee: number | null; amount: number }[] = [];
+  for (const h of c.holdings) for (const x of h.official ?? []) if (x.o) want.push({ name: shortName(h), share: x.w, db: x.o.db, id: x.id, period: x.o.period, fee: h.info?.managementFeePct ?? h.feePct ?? null, amount: h.value * x.w });
+  for (const p of c.pension) for (const x of p.official ?? []) if (x.o) want.push({ name: p.name, share: x.w, db: 'pensia', id: x.id, period: x.o.period, fee: p.accumulationFeePct, amount: p.balance * x.w });
   if (!want.length) {
     body.innerHTML = `<p class="dnote">${esc(t('tkNone'))}</p>`;
     return;
@@ -352,7 +352,7 @@ function drawFind(): void {
     for (const w of want) {
       const mine = all.find((p) => p.db === w.db && p.id === w.id);
       const st = mine ? standing(mine, all) : null;
-      if (st) items.push({ name: w.name, share: w.share, st, yourFee: w.fee });
+      if (st) items.push({ name: w.name, share: w.share, st, yourFee: w.fee, amount: w.amount });
       else missing++;
     }
     items.sort((a, b) => a.st.pctile - b.st.pctile);
@@ -370,7 +370,7 @@ function findCard(x: FindItem): string {
   const span = s.best - s.worst || 1;
   const X = (v: number) => (((v - s.worst) / span) * 100).toFixed(1);
   const mineV = s.mine[s.by]!;
-  return `<div class="tkc ${q}"><div class="tkh"><b>${esc(x.name)}</b>${x.share < 1 ? ` <span class="lbl">${Math.round(x.share * 100)}%</span>` : ''}<span class="tkchip ${q}">${esc(chip)}</span></div>`
+  return `<div class="tkc ${q}"><div class="tkh"><b>${esc(x.name)}</b><span class="tkamt">${ils(x.amount)}${x.share < 1 ? ` · ${Math.round(x.share * 100)}%` : ''}</span><span class="tkchip ${q}">${esc(chip)}</span></div>`
     + `<div class="lbl tkn">${esc(kindText([s.mine.kind]))} · ${esc(t('ofTrack', { n: s.mine.id }))} · ${esc(s.mine.name)}</div>`
     + `<div class="tkr">🏅 ${esc(t('tkRank', { r: s.rank, n: s.of, k: kindText([s.mine.kind]).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()), f: famText(s.mine.family), b: by }))}</div>`
     + `<div class="tkbar" aria-hidden="true"><span class="med" style="inset-inline-start:${X(s.median)}%"></span><span class="me" style="inset-inline-start:${X(mineV)}%"></span></div>`
@@ -404,7 +404,7 @@ function drawPlace(): void {
   }
   const best = r[0];
   const paid = best.paidIn;
-  const flag = (h: Holding) => h.type === 'Study fund' ? t('tnfStudy') : h.type === 'Investment fund' ? t('tnfInv') : h.type === 'Brokerage' ? t('tnfBrk') : h.type === 'Savings plan' ? t('tnfPol') : '';
+  const flag = (h: Holding) => h.type === 'Investment fund' ? t('tnfInv') : h.type === 'Brokerage' ? t('tnfBrk') : h.type === 'Savings plan' ? t('tnfPol') : '';
   $('tnRes').innerHTML = `<div class="tnwin">🏆 ${esc(t('tnWin', { n: shortName(best.h), v: ils(best.afterTax).replace(/[⁦⁩]/g, ''), y: years, d: ils(best.afterTax - (r[1]?.afterTax ?? best.afterTax)).replace(/[⁦⁩]/g, ''), p: ils(paid).replace(/[⁦⁩]/g, '') }))}</div>`
     + `<div class="fctw"><table class="fctbl tftbl tntbl"><colgroup><col><col class="tfcol2"><col class="tfcol3"></colgroup><thead><tr><th>${esc(t('tfH'))}</th><th>${esc(t('tnGross', { y: years }))}</th><th>${esc(t('tnKeep'))}</th></tr></thead><tbody>`
     + r.map((x, i) => `<tr${i === 0 ? ' class="me"' : ''}><td><b>${i === 0 ? '🏆 ' : ''}${esc(shortName(x.h))}</b><span class="lbl">${esc(kindText(kindsOf(x.h)))} · ${esc(t('tnR', { r: pct(x.net) }))}${x.depositFeePct ? ' · ' + esc(t('tnDf', { f: pct(x.depositFeePct) })) : ''}</span><span class="lbl">${esc(flag(x.h))}</span></td>`

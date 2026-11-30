@@ -333,6 +333,8 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.41.1:** Where to put new money leaves out study funds (the owner already deposits the yearly maximum), and its Once / Every month buttons get their own line, so nothing overlaps on a narrow phone. Better track finder: each card's first line shows the money in that track (the holding's value × the track's share).
+
 **v1.41 (Better track finder; Where to put new money):** two new panels in 🧰 Supporting tools.
 - 🔍 **Better track finder** (`src/official/peers.ts`). On opening, it fetches one month (your tracks' latest) of *every* track in each database you use: one request per database, filtered by `REPORT_PERIOD`, cached for the visit. Example mode uses made-up peers (`examplePeerRecords`) and fetches nothing.
   - Each official track you hold (holdings and pension) is ranked among tracks of the same kind (`trackKind`, age band included) in the same kind of fund. For gemel and policies that is the official `FUND_CLASSIFICATION`; for pension, comprehensive or general.
