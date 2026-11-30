@@ -52,8 +52,17 @@ export interface Holding {
   retBlank?: boolean;
   /** Some or all of `ret` is DEFAULT_FUND_RET: no official figure and nothing in the sheet. */
   noRet?: boolean;
+  /** How `ret` was worked out per track, for the details window (set by applyOfficial). */
+  retParts?: RetPart[];
   /** Official data per track (fund_number may hold several; the money is split evenly). */
   official?: { id: number; w: number; o: Official | null }[];
+}
+
+/** One track's part of a blended return: its share, its yearly %, and where that % came from. */
+export interface RetPart {
+  w: number;
+  v: number;
+  src: 'avg5' | 'avg3' | 'sheet' | 'default';
 }
 
 /** One fund or track's latest month in Gemel-Net / Bituach-Net (data.gov.il). Percent values. */
@@ -115,6 +124,7 @@ export interface PensionFund {
   returnBlank?: boolean;
   /** Some or all of returnPct is DEFAULT_FUND_RET. */
   noRet?: boolean;
+  retParts?: RetPart[];
   official?: { id: number; w: number; o: Official | null }[];
 }
 

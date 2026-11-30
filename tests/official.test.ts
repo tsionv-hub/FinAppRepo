@@ -96,6 +96,7 @@ describe('blank return cells (v1.35)', () => {
     expect(H[0].noRet).toBe(false);
     applyOfficial(H, new Map([['gemel:111', both.get('gemel:111')!]]));
     expect(H[0].ret).toBe((8 + DEFAULT_FUND_RET) / 2);
+    expect(H[0].retParts).toEqual([{ w: 0.5, v: 8, src: 'avg5' }, { w: 0.5, v: DEFAULT_FUND_RET, src: 'default' }]);
     expect(H[0].noRet).toBe(true);
     expect(H[2].noRet).toBe(true); // no fund number, blank cell
     applyOfficial(H, both);

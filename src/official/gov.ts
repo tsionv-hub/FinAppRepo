@@ -3,7 +3,7 @@
 // funds, looked up by the fund numbers in the Holdings and Pension
 // `fund_number` columns. Only those numbers are sent; nothing about the user.
 
-import type { Holding, Official, PensionFund } from '../model/types';
+import type { Holding, Official, PensionFund, RetPart } from '../model/types';
 import { DEFAULT_FUND_RET, fundLike } from '../model/types';
 import { reinvestmentHolding } from '../model/parse';
 
@@ -156,39 +156,42 @@ export async function fetchOfficial(H: Holding[], fetchFn: typeof fetch = fetch,
 export function applyOfficial(H: Holding[], map: Map<string, Official>, P: PensionFund[] = []): void {
   /** Weighted return over the tracks; `sheet` null = blank cell. */
   const blend = (tracks: { w: number; o: Official | null }[], sheet: number | null) => {
-    let miss = false;
-    const r = tracks.reduce((a, x) => {
-      const v = x.o?.avg5 ?? x.o?.avg3 ?? sheet;
-      if (v == null) miss = true;
-      return a + x.w * (v ?? DEFAULT_FUND_RET);
-    }, 0);
-    return { r, miss };
+    const parts: RetPart[] = tracks.map((x) =>
+      x.o?.avg5 != null ? { w: x.w, v: x.o.avg5, src: 'avg5' }
+        : x.o?.avg3 != null ? { w: x.w, v: x.o.avg3, src: 'avg3' }
+          : sheet != null ? { w: x.w, v: sheet, src: 'sheet' }
+            : { w: x.w, v: DEFAULT_FUND_RET, src: 'default' });
+    return { r: parts.reduce((a, x) => a + x.w * x.v, 0), miss: parts.some((x) => x.src === 'default'), parts };
   };
   for (const h of H) {
     if (h.retSheet != null) h.ret = h.retSheet;
     h.official = undefined;
+    h.retParts = undefined;
     h.noRet = !!h.retBlank && fundLike(h.type);
   }
   for (const h of lookupHoldings(H)) {
     const tracks = fundTracks(h.info!.fundNumber).map(({ id, w }) => ({ id, w, o: map.get(key(dbFor(h), id)) ?? map.get(key('gemel', id)) ?? null }));
     h.retSheet = h.ret;
     h.official = tracks;
-    const { r, miss } = blend(tracks, h.retBlank ? null : h.retSheet);
+    const { r, miss, parts } = blend(tracks, h.retBlank ? null : h.retSheet);
     h.ret = r;
     h.noRet = miss;
+    h.retParts = parts;
   }
   for (const p of P) {
     if (p.returnSheet != null) p.returnPct = p.returnSheet;
     p.official = undefined;
+    p.retParts = undefined;
     p.noRet = !!p.returnBlank;
   }
   for (const p of lookupPension(P)) {
     const tracks = fundTracks(p.fundNumber!).map(({ id, w }) => ({ id, w, o: map.get(key('pensia', id)) ?? null }));
     p.returnSheet = p.returnPct;
     p.official = tracks;
-    const { r, miss } = blend(tracks, p.returnBlank ? null : p.returnSheet);
+    const { r, miss, parts } = blend(tracks, p.returnBlank ? null : p.returnSheet);
     p.returnPct = r;
     p.noRet = miss;
+    p.retParts = parts;
   }
   const i = H.findIndex((h) => h.synthetic);
   if (i >= 0) H[i] = { ...reinvestmentHolding(H.filter((h) => !h.synthetic)), value: H[i].value, deposited: H[i].deposited };
