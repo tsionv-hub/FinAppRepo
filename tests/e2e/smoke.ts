@@ -14,7 +14,8 @@ const OUT = process.argv[3] ?? '.';
 const SHEET = 'TESTSHEET_abcdefghijklmnopqrstuvwxyz0123';
 const CLIENT = 'test-client-123.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
-const settings = settingsRows.map((r) => (r[0] === 'display_currency' ? ['display_currency', 'USD'] : r));
+// History logging is off for most of the run (so the write checks stay exact); section 5d turns it on.
+const settings = [...settingsRows.map((r) => (r[0] === 'display_currency' ? ['display_currency', 'USD'] : r)), ['history_interval_days', 0]];
 // The fixture plus the newer features: a recurring goal (repeat columns) and a Loans tab.
 const goalsX = [[...goalsRows[0], 'repeat_every_years', 'repeat_until_year'], ...goalsRows.slice(1), ['G7', 'Family vacation', 15000, 2027, 8, 7, '', 1, '', 1, 2032]];
 const loansX = [
@@ -129,7 +130,17 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
     if (sheetsMode === 'offline') return route.abort('internetdisconnected');
     if (sheetsMode === 'ratelimit') return route.fulfill({ status: 429, json: { error: { message: 'Quota exceeded' } } });
     if (r.method() !== 'GET') {
-      writes.push({ method: r.method(), url: decodeURIComponent(u.pathname), body: r.postDataJSON() });
+      const path = decodeURIComponent(u.pathname);
+      const body = r.postDataJSON();
+      writes.push({ method: r.method(), url: path, body });
+      // Keep what the History log adds: new tabs, their header row, appended lines.
+      if (/:batchUpdate$/.test(path) && !/values:batchUpdate$/.test(path)) for (const q of body.requests ?? []) if (q.addSheet) tabs[q.addSheet.properties.title] = [];
+      if (/values:batchUpdate$/.test(path)) for (const x of body.data ?? []) {
+        const tn = String(x.range).split('!')[0].replace(/'/g, '');
+        if (tabs[tn] && !tabs[tn].length) tabs[tn].push(...x.values);
+      }
+      const ap = /\/values\/'([^']+)'!A1:append$/.exec(path);
+      if (ap && /^History/.test(ap[1]) && tabs[ap[1]]) tabs[ap[1]].push(...body.values);
       return route.fulfill({ json: {} });
     }
     // Single-cell formula read (deposited_amount before a deposit): the mock sheet has no formulas.
@@ -922,6 +933,38 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok((await txt('#aiChat .ai-foot')).includes('שום דבר לא נשמר') && (await page.getAttribute('#aiIn', 'placeholder'))!.includes('שאלו'), 'the chat is in Hebrew in Hebrew mode');
   await page.click('#aiX');
   await page.click('#lb');
+
+  // 5d. History log (v1.42): on, every 7 days; two made-up past lines whose stamp differs from today's data,
+  // so the app logs a line now (creating HistoryDetail), draws the past on the chart, and doesn't log again.
+  const ago = (m: number) => { const x = new Date(); x.setMonth(x.getMonth() - m); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')} 09:00`; };
+  tabs.Settings = [...tabs.Settings.filter((r) => r[0] !== 'history_interval_days'), ['history_interval_days', 7]];
+  tabs.History = [
+    ['date', 'reason', 'total_pre_tax_ILS', 'total_post_tax_ILS', 'liquid_post_tax_ILS', 'pension_ILS', 'free_money_ILS', 'retirement_year', 'projected_post_tax_at_retirement_ILS', 'fingerprint', 'app_version'],
+    [ago(6), 'first', 900000, 800000, 700000, 300000, 50000, 2035, 2000000, 'old00000', '1.0.0'],
+    [ago(3), 'interval', 950000, 840000, 720000, 310000, 60000, 2035, 2100000, 'old00000', '1.0.0'],
+  ];
+  delete tabs.HistoryDetail;
+  let hw0 = writes.length;
+  await page.click('#reload');
+  await page.waitForFunction(() => document.querySelectorAll('#chart .pastln').length === 2);
+  await page.waitForTimeout(800);
+  const hw = writes.slice(hw0).map((w) => w.url);
+  ok(hw.some((u) => /:batchUpdate$/.test(u) && !/values:/.test(u)) && hw.includes(`/v4/spreadsheets/${SHEET}/values/'History'!A1:append`) && hw.includes(`/v4/spreadsheets/${SHEET}/values/'HistoryDetail'!A1:append`), 'History: a line is logged on load, creating the HistoryDetail tab: ' + hw.join(' | '));
+  const hl = tabs.History[3] as unknown[];
+  ok(tabs.History.length === 4 && hl[1] === 'change' && Number(hl[2]) > 0 && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(String(hl[0])) && (tabs.HistoryDetail?.length ?? 0) > 3, 'it was logged because the data changed since the last line, with one detail line per holding: ' + JSON.stringify(hl));
+  ok((await page.locator('#chart .pastln').count()) === 2 && (await page.locator('#chart rect.past').count()) === 1, 'the projection chart shows the logged past left of today');
+  hw0 = writes.length;
+  await page.click('#reload');
+  await page.waitForSelector('#chart .pastln', { state: 'attached' });
+  await page.waitForTimeout(800);
+  ok(!writes.slice(hw0).some((w) => /History/.test(w.url)) && tabs.History.length === 4, 'reloading with nothing changed (and under 7 days) logs nothing');
+  await page.locator('#pProj').screenshot({ path: OUT + '/history-chart.png' }).catch(() => {});
+  tabs.Settings = tabs.Settings.map((r) => (r[0] === 'history_interval_days' ? ['history_interval_days', 0] : r));
+  delete tabs.History;
+  delete tabs.HistoryDetail;
+  await page.click('#reload');
+  await page.waitForSelector('#app:not([hidden])');
+  await page.waitForTimeout(800);
 
   // 6. Errors: rate limit, offline, missing tab.
   sheetsMode = 'ratelimit';

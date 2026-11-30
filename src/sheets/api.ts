@@ -105,10 +105,17 @@ export class SheetsClient {
     });
   }
 
-  async append(range: string, values: Rows): Promise<void> {
-    await this.call('/values/' + encodeURIComponent(range) + ':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS', {
+  /** Appends rows after the last one. `raw`: stored exactly as given (no date or number guessing). */
+  async append(range: string, values: Rows, raw = false): Promise<void> {
+    await this.call('/values/' + encodeURIComponent(range) + ':append?valueInputOption=' + (raw ? 'RAW' : 'USER_ENTERED') + '&insertDataOption=INSERT_ROWS', {
       method: 'POST',
       body: JSON.stringify({ values }),
     });
+  }
+
+  /** Adds empty tabs at the end of the sheet. */
+  async addTabs(titles: string[]): Promise<void> {
+    if (!titles.length) return;
+    await this.call(':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: titles.map((title) => ({ addSheet: { properties: { title } } })) }) });
   }
 }

@@ -21,7 +21,7 @@ Single source of truth. `reference/prototype.html` is the working prototype: whe
 Rows in Settings are found by key; columns in other tabs by header name (column order is free). Numbers may contain commas. Use unformatted values.
 
 ### 3.1 Settings (A key, B value, C notes)
-base_currency (ILS), display_currency (ILS/USD/EUR; bottom-line only), inflation_enabled (0/1), inflation_rate_pct, start_date (app uses the current month), FX rows USD and EUR (rate to ILS, live via GOOGLEFINANCE in the sheet), monthly_saving_ILS, yearly_free_cash_ILS, yearly_intel_grant_USD (a value, not shares), capital_gains_tax_pct (25), income_tax_pct (50), intel_vest_years (4), intel_vest_every_months (6), birth_year, retirement_age, pre_retirement_allowance_ILS (monthly), pension_start_age (67), pension_deposit_growth_pct, pension_exempt_pct, pension_exempt_ceiling_ILS, pension_tax_credit_points (2.25), old_age_allowance_ILS, return_factor_optimistic (1), return_factor_moderate (0.75), return_factor_pessimistic (0.5).
+base_currency (ILS), display_currency (ILS/USD/EUR; bottom-line only), inflation_enabled (0/1), inflation_rate_pct, start_date (app uses the current month), FX rows USD and EUR (rate to ILS, live via GOOGLEFINANCE in the sheet), monthly_saving_ILS, yearly_free_cash_ILS, yearly_intel_grant_USD (a value, not shares), capital_gains_tax_pct (25), income_tax_pct (50), intel_vest_years (4), intel_vest_every_months (6), birth_year, retirement_age, pre_retirement_allowance_ILS (monthly), pension_start_age (67), pension_deposit_growth_pct, pension_exempt_pct, pension_exempt_ceiling_ILS, pension_tax_credit_points (2.25), old_age_allowance_ILS, return_factor_optimistic (1), return_factor_moderate (0.75), return_factor_pessimistic, history_interval_days (days between History lines, default 7; 0 = off) (0.5).
 
 ### 3.2 Holdings
 id, name, vendor, account_number, owner, type, investment_style, investment_track, currency, current_amount, deposited_amount, return_5y_avg_pct, deposit_fee_pct, management_fee_pct, tax_type, include_in_total, ticker, quantity, available_from, opened_date, last_updated, notes; then computed convenience columns (the app ignores them and computes itself).
@@ -332,6 +332,20 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Any part of a return taken from the 6% default shows "no official return data" on the holding or pension fund in the Holdings panel (not while official data is loading).
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
+
+**v1.42 (History log):** `src/sheets/history.ts`.
+- **Tabs:** `History` (one line per log: `date`, `reason` first/interval/change, totals pre/post tax, liquid post-tax, pension, free money, retirement year, projected post-tax at retirement (nominal), `fingerprint`, `app_version`) and `HistoryDetail` (one line per holding and pension fund: `date`, `id`, name, type, value and deposited in ILS, amount, currency, rate, return used, return source).
+  - The app creates both tabs (with headers) on the first log, and writes values RAW, so dates stay `YYYY-MM-DD HH:mm` text.
+  - Only History is read back; it isn't part of the sheet check.
+- **When:** after a load has rendered, and after official returns have arrived, at most once per load:
+  - `first` when History is empty;
+  - `change` when the fingerprint differs from the last line's;
+  - `interval` when the last line is at least `history_interval_days` old (Settings, default 7; 0 = off).
+- **The fingerprint** is an FNV-1a stamp of hand-entered data: Holdings amounts, deposited, fund numbers, fees, returns, include, last_updated and quantity; Pension; Deposits; Grants; Goals; Loans.
+  - Rows with a ticker or quantity have their amount left out, as it is priced live.
+  - Every in-app save and Delta import reloads the sheet, so they log at once; so do edits made in the sheet itself.
+- **Not logged:** in example mode; a failed write (e.g. a read-only sheet) is ignored and retried on the next load.
+- **The chart:** History points older than a day become the past on the projection chart (k in months before now, in today's money when inflation is on): a shaded strip left of a dotted "Now" line, the pre- and post-tax lines through each point to today's values, and a dot per line. Year labels extend back. Nothing else in the UI changes.
 
 **v1.41.1:** Where to put new money leaves out study funds (the owner already deposits the yearly maximum), and its Once / Every month buttons get their own line, so nothing overlaps on a narrow phone. Better track finder: each card's first line shows the money in that track (the holding's value × the track's share).
 

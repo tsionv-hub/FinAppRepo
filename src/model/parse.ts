@@ -58,6 +58,7 @@ export function parseSettings(rows: Rows): Settings {
   };
   return {
     raw,
+    historyIntervalDays: numOr(S.history_interval_days, 7),
     rows: at,
     fx: { ILS: 1, USD: usd, EUR: num(S.EUR) || 1 },
     usd,

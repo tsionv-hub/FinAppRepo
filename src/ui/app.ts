@@ -14,11 +14,12 @@ import { exampleOfficialRecords, examplePeerRecords, exampleRows } from '../exam
 import { initFeeCheck, renderFeeCheck } from './feecheck';
 import { initTools, renderTools } from './tools';
 import { fetchPeers, peersFrom } from '../official/peers';
+import { DETAIL_TAB, HISTORY_TAB, pastPoints, shouldLog, writeHistory } from '../sheets/history';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
 import { parseDelta, type DeltaProduct } from '../import/delta';
 import { draftOf, planGoals, saveGoalsReview, changedFields, type GoalDraft } from '../sheets/goals';
 import { addHolding, defaultTax, formulaKeys, HOLDING_FIELDS, HOLDING_TYPES, removeHolding, saveHolding, type Field } from '../sheets/edit';
-import { applyOfficial, costParts, costTotal, fetchOfficial, fundIds, key as offKey, latest, lookupHoldings, lookupPension, dbFor } from '../official/gov';
+import { applyOfficial, bestSource, costParts, costTotal, fetchOfficial, fundIds, key as offKey, latest, lookupHoldings, lookupPension, dbFor } from '../official/gov';
 import type { Official, RetPart } from '../model/types';
 import type { Rows } from '../model/parse';
 import type { Checklist } from '../sheets/validate';
@@ -475,6 +476,49 @@ export function render(): void {
     cgTax: p.cgTax, incomeTax: p.incomeTax,
     goals: cache.goals.filter((g) => !g.series).map((g) => ({ name: goalName(g.name, g.nameHe), months: goalStep(start, g) })).filter((g) => g.months > 0),
     peers: (db, period) => (deps.demo() ? Promise.resolve(peersFrom(db, examplePeerRecords(db, period))) : fetchPeers(db, period)) });
+  maybeLogHistory(d, td, p);
+}
+
+// ---------- history log (SPEC v1.42) ----------
+
+/** The data a History line was already considered for (once per load). */
+let historyDone: SheetData | null = null;
+
+/**
+ * Adds a History line (and one HistoryDetail line per holding) when the last one is old enough or your data changed.
+ * Waits for the official returns, so the projected retirement amount uses them. Quietly does nothing in example mode,
+ * when signed out, or if the write fails (e.g. a read-only sheet).
+ */
+function maybeLogHistory(d: SheetData, td: { preTax: number; postTax: number; liquidPostTax: number }, p: Params): void {
+  if (deps.demo() || historyDone === d || officialState === 'loading' || !cache) return;
+  const c = deps.client();
+  if (!c) return;
+  historyDone = d;
+  const now = new Date();
+  const reason = shouldLog(d.history[d.history.length - 1], now, d.settings.historyIntervalDays, d.fingerprint);
+  if (!reason) return;
+  const rg = cache.r.res.find((x) => x.g.retirement);
+  const atRet = rg ? cache.r.pts[Math.min(rg.k, cache.r.pts.length - 1)][2] * (p.inflationOn ? Math.pow(1 + p.inflationRate, rg.k / 12) : 1) : null;
+  const detail = [
+    ...d.holdings.filter((h) => !h.synthetic).map((h) => ({
+      id: h.id ?? '', name: h.name, type: h.type, value: h.value, deposited: h.deposited, amount: h.info?.amount ?? null,
+      currency: h.info?.currency ?? 'ILS', rate: h.info?.rate ?? null, ret: h.ret, src: bestSource(h),
+    })),
+    ...d.pension.map((x, i) => ({ id: 'P' + (i + 1), name: x.name, type: 'Pension', value: x.balance, deposited: null, amount: x.balance, currency: 'ILS', rate: 1, ret: x.returnPct, src: bestSource(x) })),
+  ];
+  const snap = {
+    date: now, reason, preTax: td.preTax, postTax: td.postTax, liquidPostTax: td.liquidPostTax,
+    pension: d.pension.reduce((a, x) => a + x.balance, 0), free: cache.fm.free,
+    retirementYear: retirementYear(cache.goals), atRetirement: atRet, fingerprint: d.fingerprint, version: __APP_VERSION__, detail,
+  };
+  writeHistory(c, d.tabs, snap)
+    .then(() => {
+      for (const t of [HISTORY_TAB, DETAIL_TAB]) if (!d.tabs.includes(t)) d.tabs.push(t);
+      d.history.push({ date: now, preTax: snap.preTax, postTax: snap.postTax, fingerprint: d.fingerprint });
+    })
+    .catch(() => {
+      /* Not critical: the next load tries again. */
+    });
 }
 
 /** Pie colour per holding type: a fixed slot per type, so a type keeps its colour whatever else is there. */
@@ -623,11 +667,14 @@ export function tmView(): void {
   const S = data.settings;
   const rety = retirementYear(goals);
   const yearTicks: { k: number; label: string }[] = [];
-  for (let y = start.year + 1; y <= r.end; y++) yearTicks.push({ k: stepOf(start, y, 0), label: String(y) });
+  // The past from the History tab (v1.42): months before now, in the same money as the projection.
+  const past = pastPoints(data.history, new Date(), p.inflationOn ? p.inflationRate : null);
+  const firstYear = past.length ? monthAt(start, Math.floor(past[0][0])).year + 1 : start.year + 1;
+  for (let y = firstYear; y <= r.end; y++) yearTicks.push({ k: stepOf(start, y, 0), label: String(y) });
   const band = rety != null && S.birthYear != null
     ? { k1: stepOf(start, rety, 0), k2: stepOf(start, S.birthYear + S.pensionStartAge, 0), label1: t('agel', { a: rety - S.birthYear }), label2: t('agel', { a: S.pensionStartAge }) }
     : null;
-  $('chart').innerHTML = chartSvg({ pts: r.pts, res: r.res, free: cache.free ?? [], sel: k, yearTicks, band });
+  $('chart').innerHTML = chartSvg({ pts: r.pts, res: r.res, free: cache.free ?? [], sel: k, yearTicks, band, past, nowLabel: t('now') });
 
   // Holdings at the selected month.
   const s = snaps[k];
