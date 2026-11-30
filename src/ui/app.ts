@@ -17,7 +17,7 @@ import { parseDelta, type DeltaProduct } from '../import/delta';
 import { draftOf, planGoals, saveGoalsReview, changedFields, type GoalDraft } from '../sheets/goals';
 import { addHolding, defaultTax, formulaKeys, HOLDING_FIELDS, HOLDING_TYPES, removeHolding, saveHolding, type Field } from '../sheets/edit';
 import { applyOfficial, costParts, costTotal, fetchOfficial, fundIds, key as offKey, latest, lookupHoldings, lookupPension, dbFor } from '../official/gov';
-import type { Official } from '../model/types';
+import type { Official, RetPart } from '../model/types';
 import type { Rows } from '../model/parse';
 import type { Checklist } from '../sheets/validate';
 import { AuthError } from '../sheets/auth';
@@ -869,6 +869,21 @@ function renderSoon(): void {
 
 /** The "no official return data" hint: the return (or part of it) is DEFAULT_FUND_RET. Not while official data is loading. */
 const noOff = (x: { noRet?: boolean }) => (x.noRet && officialState !== 'loading' ? ` · <span class="bad">${t('noOff')}</span>` : '');
+/** Left-to-right inside Hebrew text. */
+const ltr = (s: string) => `⁦${s}⁩`;
+const SRC = { avg5: 'srcAvg5', avg3: 'srcAvg3', sheet: 'srcSheet', default: 'srcDef' } as const;
+/** The return used, with its working: each track's % (and source) × share, or the single figure and its source. */
+function retCalc(r: number, parts: RetPart[] | undefined, blankCell?: boolean, synthetic?: boolean): string {
+  if (synthetic) return pct(r);
+  if (!parts?.length) return ltr(pct(r)) + ` <span class="lbl">(${t(blankCell ? 'srcDef' : 'srcSheet')})</span>`;
+  if (parts.length === 1) return ltr(pct(r)) + ` <span class="lbl">(${t(SRC[parts[0].src])})</span>`;
+  const terms = parts.map((x) => `${pct(x.v)} <span class="lbl">(${t(SRC[x.src])})</span> × ${Math.round(x.w * 100)}%`);
+  return ltr(terms.join(' + ') + ' = <b>' + pct(r) + '</b>');
+}
+/** The projection's yearly return: return × scenario factor − your fee. */
+function effCalc(r: number, factor: number, fee: number, net: number): string {
+  return ltr(`${pct(r)} × ${+factor.toFixed(3)} − ${pct(fee)} = <b>${pct(net)}</b>`);
+}
 const pct = (v: number | null | undefined, d = 2) => (v == null ? '–' : v.toFixed(d).replace(/\.?0+$/, '') + '%');
 const row = (label: string, value: string) => `<div class="dr"><span>${label}</span><span>${value}</span></div>`;
 const sec = (title: string) => `<div class="dsec">${title}</div>`;
@@ -904,7 +919,7 @@ function holdingDetails(x: Slot): void {
     body += sec(t('dAt', { d: dateAt(curK, 'long') })) + valueLines(x, infl, p);
   }
   body += sec(t('dRT'))
-    + row(t('dRet'), pct(h.ret)) + row(t('dEff', { s: scen }), pct(netReturn(h, p.returnFactor)))
+    + row(t('dRet'), retCalc(h.ret, h.retParts, h.retBlank, h.synthetic)) + row(t('dEff', { s: scen }), effCalc(h.ret, p.returnFactor, h.feePct ?? 0, netReturn(h, p.returnFactor)))
     + row(t('dTaxT'), taxName) + row(t('dInTot'), yn(inc)) + row(t('dSpendable'), yn(inc && h.type !== 'Stocks (unvested)'));
   if (i) {
     body += sec(t('dSheet'));
@@ -1213,7 +1228,7 @@ function pensionDetails(idx: number): void {
   const S = data.settings;
   const w = whatIf();
   let body = sec(t('dToday')) + row(t('dBal'), f(fd.balance)) + row(t('dMDep'), f(fd.monthlyDeposit))
-    + row(t('dDepF'), pct(fd.depositFeePct)) + row(t('dAccF'), pct(fd.accumulationFeePct)) + row(t('dYRet'), pct(fd.returnPct))
+    + row(t('dDepF'), pct(fd.depositFeePct)) + row(t('dAccF'), pct(fd.accumulationFeePct)) + row(t('dYRet'), retCalc(fd.returnPct, fd.retParts, fd.returnBlank))
     + costRows(fd.expectedCost)
     + row(t('dCoef'), String(fd.coefficient)) + row(t('dStops'), yn(fd.stopsAtEarlyRetirement));
   if (fd.fundNumber && fundIds(fd.fundNumber).length) body += tracksSection({ db: 'pensia', official: fd.official, ret: fd.returnPct, retSheet: fd.returnSheet, blank: fd.returnBlank, feeYours: fd.accumulationFeePct, feeLabel: 'ofFeeP' });

@@ -536,7 +536,8 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.click('#hl .g:has-text("Broker C")');
   ok(await dlgOpen(), 'tapping a holding opens its details');
   ok((await txt('#dlgT')) === 'Broker C' && /USD.*60,000 at 3\.700/.test(await txt('#dlgB')), 'holding popup shows the sheet amount in USD and the rate');
-  ok((await txt('#dlgB')).includes('Return used (Moderate, after your fee)7.5%'), 'holding popup shows the scenario return: ' + (await txt('#dlgB')).match(/Return used[^%]*%/)?.[0]);
+  const effRow = (await txt('#dlgB')).match(/Return used \(Moderate, after your fee\)[^=]*= [\d.]+%/)?.[0] ?? '';
+  ok(/× 0\.75 − [\d.]+% = 7\.5%$/.test(effRow), 'holding popup shows the scenario return with its working: ' + effRow);
   const dB = await txt('#dlgB');
   ok(dB.includes('Total deposited (2)') && /40,000 USD/.test(dB) && dB.includes('Yearly return so far'), 'holding popup lists its deposits (serial and ISO dates), the total and the return so far');
   await page.screenshot({ path: OUT + '/popup-holding.png' });
@@ -663,7 +664,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.click('#hl .g:has-text("Pension 1")');
   ok((await txt('#dlgB')).includes('At pension age (67)'), 'pension fund popup shows the pension-age projection');
   const pb = await txt('#dlgB');
-  ok(pb.includes('Official data (Pensia-Net)') && pb.includes('Mock fund 44 · 50% of this holding') && pb.includes('not found in Pensia-Net') && pb.includes('Yearly return6.25%'), 'pension fund: official Pensia-Net data, weighted (50% × 7.5 + 50% × sheet 5 = 6.25%): ' + pb.match(/Yearly return[\d.]+%/)?.[0]);
+  ok(pb.includes('Official data (Pensia-Net)') && pb.includes('Mock fund 44 · 50% of this holding') && pb.includes('not found in Pensia-Net') && /Yearly return\u2066?7\.5% \(official 5y\) × 50% \+ 5% \(your sheet\) × 50% = 6\.25%/.test(pb), 'pension fund: official Pensia-Net data, weighted, with its working: ' + pb.match(/Yearly return[^=]*= [\d.]+%/)?.[0]);
   ok(pb.includes('Expected yearly costnot known yet (?)') && pb.includes('fund 1 (50%)0.3%') && pb.includes('fund 2 (50%)?'), 'expected yearly cost per fund, "?" shown as not known');
   await page.click('#dlgX');
   await page.click('#goals .g:has-text("Car")');
