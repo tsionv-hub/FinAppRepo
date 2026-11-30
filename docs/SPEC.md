@@ -337,7 +337,7 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - **Sign-in:**
   - After Continue with Google, the button shows "Opening Google…" and can't be tapped twice.
   - Once signed in, the setup cards are hidden and the message reads "✅ Signed in with Google. Reading your sheet…" until the sheet opens.
-  - **Automatic sign-in:** the sign-in screen offers it under "🔄 Sign me in automatically each time", with the redirect URI to register. Turning it on switches this phone to the redirect method, which renews silently on each open (prompt=none, once per session); no token is stored. With the redirect method on, the sign-in screen offers a way back to the popup.
+  - (v1.44.0 also offered an automatic sign-in that switched the phone to the redirect method. It locked phones out when the redirect address wasn't registered in Google Cloud, so v1.44.1 removed it and resets every phone to the popup method once, on first start.)
 - **Backups line:** the 🛟 Backups button sits on its own line above the bottom buttons. Under it: "Last backup: <date>", "Drive backups on · none yet", or "Drive backups are off". The time is kept on the phone per sheet (`bk_last`) and refreshed from Drive.
 
 **v1.43 (History: one line a day; Backups):**

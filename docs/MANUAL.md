@@ -37,8 +37,6 @@ Always open the app from its icon.
 
 Next time: open the icon → **Continue with Google**. The app keeps no login on the phone, on purpose. Once you've signed in, the screen says **✅ Signed in with Google. Reading your sheet…**: just wait.
 
-**Skip the tap: automatic sign-in.** On the sign-in screen, open **🔄 Sign me in automatically each time**. Add the address it shows as an *Authorized redirect URI* of your OAuth client in Google Cloud (once), then tap **Turn on automatic sign-in**. From then on, opening the app hops to Google and back by itself, with nothing to tap. If it ever fails, the sign-in screen has a button to go back to the sign-in window.
-
 **Several sheets** (for example your own and your parents'): the nickname of the open sheet is shown at the top. Tap it to switch sheets, **Add a sheet** (link + nickname) or **Rename this sheet**. Each sheet is checked once the first time you open it. You need to be signed in with a Google account that can open the sheet. **Remove this sheet** (bottom) takes it off the list; the sheet itself isn't touched.
 
 ---

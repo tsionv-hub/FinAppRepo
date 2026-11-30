@@ -127,12 +127,6 @@ function showStep(step: Step, err?: string | null): void {
     const again = wasSignedIn();
     $('signH').textContent = again ? t('signAgain') : t('signT');
     $('signP').textContent = again ? t('signAgainN') : t('signN');
-    // Automatic sign-in (the redirect method renews by itself on each open): offered with the popup method,
-    // and a way back when the redirect method is on.
-    const redirect = authMode() === 'redirect';
-    $('autoBox').hidden = redirect;
-    $('autoOff').hidden = !redirect;
-    $('autoUri').textContent = t('autoUri', { u: redirectUri() });
   }
   showMsg(err ?? null);
 }
@@ -297,14 +291,7 @@ function wire(): void {
     route();
   });
   $('signIn').addEventListener('click', () => signInTap());
-  $('autoOn').addEventListener('click', () => {
-    setAuthMode('redirect');
-    signInRedirect({});
-  });
-  $('autoOff').addEventListener('click', () => {
-    setAuthMode('popup');
-    showStep('sign');
-  });
+
   $('chkAgain').addEventListener('click', () => load());
   $('openApp').addEventListener('click', () => showApp());
   for (const b of ['tplBtn', 'tplBtn2']) $(b).addEventListener('click', () => download(templateXlsx(), 'finance-planner-template.xlsx'));
@@ -434,6 +421,12 @@ function route(): void {
 }
 
 function main(): void {
+  // v1.44.1: the "automatic sign-in" option (v1.44.0) switched phones to the redirect method, which fails when
+  // the redirect address isn't registered in Google Cloud. Put every phone back on the sign-in window, once.
+  if (get(KEYS.authReset) !== '1') {
+    setAuthMode('popup');
+    set(KEYS.authReset, '1');
+  }
   const saved = get(KEYS.lang);
   initApp({
     client,

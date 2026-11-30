@@ -285,7 +285,6 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.fill('#cid', CLIENT);
   await page.click('#cidGo');
   ok(await page.isVisible('#setupSign'), 'then asks to sign in');
-  ok(await page.isVisible('#autoBox') && (await txt('#autoUri')).startsWith('http'), 'the sign-in screen offers automatic sign-in, with the redirect address to register');
   await page.screenshot({ path: OUT + '/setup-sign.png' });
   sheetsDelay = 700;
   await page.click('#signIn');
