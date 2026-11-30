@@ -8,6 +8,10 @@ After every actionable turn (one where you changed files, the sheet, GitHub, a d
 - **Never put personal data in the repo:** no sheet IDs, names, emails, account numbers or real amounts, and no real fund numbers in code, tests or docs. Use made-up data only.
 - The English and Hebrew strings live in `src/ui/i18n.ts`. `he` is typed against `en`, so every key needs both.
 
+## Keep the main screen light (owner's rule)
+- New tools, calculators and comparison views go in the **🧰 Supporting tools** window (`#toolsDlg`, `src/ui/tools.ts`), each as its own panel. Don't add them to the main screen.
+- Before building a new tool the owner didn't ask for, suggest it and wait for their OK.
+
 ## Release flow
 - Work on the session's `claude/...` branch, based on `beta`.
 - Open a PR into **`beta`** and merge it yourself, with the real head SHA.

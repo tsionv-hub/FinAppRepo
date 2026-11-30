@@ -318,7 +318,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
 
   // 2d. New layout: groups, jump bar, early retirement panel, 🤔 on every panel.
   ok((await page.locator('.grp').allTextContents()).join('|') === 'Quick look|Your money & goals|Retirement & pension|Settings', 'sections: Quick look, Your money & goals, Retirement & pension, Settings');
-  ok((await page.$$eval('#app details.card', (ds) => ds.map((d) => d.id).join())) === 'pToday,pProj,pHold,pGoals,lnCard,pFee,pRet,pPen,pAss', 'panel order: today, projection, holdings, goals, loans, fees vs return, retirement, pension, assumptions');
+  ok((await page.$$eval('#app details.card', (ds) => ds.map((d) => d.id).join())) === 'pToday,pProj,pHold,pGoals,lnCard,pRet,pPen,pAss', 'panel order: today, projection, holdings, goals, loans, retirement, pension, assumptions (tools are in their own window)');
   ok(await page.evaluate(() => !!document.querySelector('#pHold #bk .bk') && document.querySelector('#pHold #bk')!.compareDocumentPosition(document.querySelector('#pHold #hl')!) === Node.DOCUMENT_POSITION_FOLLOWING), 'Holdings shows money by type above the account list');
   ok(!(await txt('.hint')).includes('💡'), 'no light bulb in the tip line');
   await page.evaluate(() => { document.querySelectorAll('details.card').forEach((d) => ((d as HTMLDetailsElement).open = false)); window.scrollTo(0, 0); });
@@ -334,10 +334,31 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok(/Starts.*Jan 2035.*Age 55/.test(retTxt) && /StatusOn track/.test(retTxt) && /Set aside today/.test(retTxt) && /Pension then covers\d+%/.test(retTxt), 'Early retirement panel: start, status, money set aside and pension coverage');
   ok(/Age 55.*On track/.test(await txt('#retK')), 'the closed retirement panel shows age and status in its header: ' + (await txt('#retK')));
   await page.locator('#pRet').screenshot({ path: OUT + '/panel-retirement.png' });
-  const keys = await page.$$eval('.hq[data-help]', (bs) => bs.map((b) => (b as HTMLElement).dataset.help!));
-  ok(keys.length === 9, 'every panel has a 🤔 button (' + keys.length + ')');
-  // Fees vs return: a teaser panel; the calculator opens full screen. Starts from the cheapest and priciest holdings.
-  await page.evaluate(() => ((document.getElementById('pFee') as HTMLDetailsElement).open = true));
+  const keys = await page.$$eval('#app .hq[data-help]', (bs) => bs.map((b) => (b as HTMLElement).dataset.help!));
+  ok(keys.length === 8 && (await page.locator('#toolsDlg .hq[data-help]').count()) === 3, 'every panel has a 🤔 button, the tools too (' + keys.length + ' + 3)');
+  // 🧰 Supporting tools: a button at the end of the main screen opens a full-screen window of tool panels.
+  await page.click('#toolsBtn');
+  ok((await page.$eval('#toolsDlg', (d) => (d as HTMLDialogElement).open)) && (await page.$$eval('#toolsDlg details.card', (ds) => ds.map((d) => d.id).join())) === 'tFee,tProj,tFees', 'the Supporting tools button opens the tools window: fees vs return, holdings side by side, fees per holding');
+  await page.click('#tProj summary h2');
+  await page.waitForSelector('#tpList .tpi');
+  const tpN = await page.locator('#tpList .tpi').count();
+  ok(tpN >= 4 && (await page.locator('#tpChart svg path').count()) === (await page.locator('#tpList .tpi:not(.off)').count()) && (await page.locator('#tpList .tpi.off').count()) >= 1, 'holdings side by side: one line per shown holding, funds first (cash off): ' + (await txt('#tpCount')));
+  const endAbs = await txt('#tpList .tpi:first-child b');
+  await page.click('#tpNorm');
+  ok((await page.getAttribute('#tpNorm', 'aria-pressed')) === 'true' && /100K/.test(await txt('#tpChart')) === false && (await txt('#tpNote')).startsWith('Every line starts at ₪100K') && (await txt('#tpList .tpi:first-child b')) !== endAbs, 'normalising starts every line at ₪100K: ' + (await txt('#tpList .tpi:first-child')));
+  await page.click('#tpList .tpi.off');
+  ok((await page.locator('#tpList .tpi.off').count()) === (await page.locator('#tpList .tpi').count()) - (await page.locator('#tpChart svg path').count()), 'tapping a name in the list shows its line');
+  await page.click('#tpYrs [data-y="30"]');
+  ok((await page.$$eval('#tpChart svg text', (e) => e.map((x) => x.textContent))).includes('Y30'), 'the years buttons change the horizon');
+  await page.click('#tProj summary h2');
+  await page.click('#tFees summary h2');
+  await page.waitForSelector('#tfTbl tbody tr');
+  const tfRows = await page.$$eval('#tfTbl tbody tr', (r) => r.map((x) => x.textContent));
+  const tfIls = await page.$$eval('#tfTbl tbody tr td:last-child', (r) => r.map((x) => Number(x.textContent!.replace(/[^\d]/g, ''))));
+  ok(tfRows.length >= 3 && !tfRows.some((r) => /Checking|Intel/.test(r!)) && tfIls.every((v, i) => i === 0 || v <= tfIls[i - 1]) && /₪[\d,]+/.test(await txt('#tfTiles')), 'fees per holding: a table priciest first, no cash or stock grants, with the yearly total: ' + (await txt('#tfTiles')));
+  await page.click('#tFees summary h2');
+  // Fees vs return: a teaser panel in the tools window; the calculator opens full screen on top.
+  await page.evaluate(() => ((document.getElementById('tFee') as HTMLDetailsElement).open = true));
   ok(/^💸 Your fees run from .+ to .+\.$/.test(await txt('#fcTeaser')), 'the Fees vs return panel names your cheapest and priciest fee: ' + (await txt('#fcTeaser')));
   await page.click('#fcOpen');
   const fcBox = await page.locator('#fcDlg').boundingBox();
@@ -360,8 +381,12 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   ok((await page.inputValue('#fcYrs')) === '30' && (await txt('#fcTAk')) === 'A after 30 years', 'the years slider updates the years');
   await page.screenshot({ path: OUT + '/fee-check.png' });
   await page.click('#fcX');
-  ok(!(await page.$eval('#fcDlg', (d) => (d as HTMLDialogElement).open)), 'Close closes the calculator');
-  await page.evaluate(() => ((document.getElementById('pFee') as HTMLDetailsElement).open = false));
+  ok(!(await page.$eval('#fcDlg', (d) => (d as HTMLDialogElement).open)) && (await page.$eval('#toolsDlg', (d) => (d as HTMLDialogElement).open)), 'Close closes the calculator, back in the tools window');
+  await page.click('#toolsDlg .hq[data-help=tfees]');
+  ok((await page.evaluate(() => (document.getElementById('dlg') as HTMLDialogElement).open)) && (await txt('#dlgB')).length > 40, '🤔 help works inside the tools window');
+  await page.click('#dlgX');
+  await page.click('#toolsX');
+  ok(!(await page.$eval('#toolsDlg', (d) => (d as HTMLDialogElement).open)), 'Close closes the tools window');
   for (const key of keys) {
     const before = await page.$eval(`.hq[data-help=${key}]`, (b) => (b.closest('details') as HTMLDetailsElement).open);
     await page.click(`.hq[data-help=${key}]`);

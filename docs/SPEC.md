@@ -333,6 +333,18 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.37 (Supporting tools window):** a **🧰 Supporting tools** button at the end of the main screen opens a full-screen window of tool panels (`#toolsDlg`, `src/ui/tools.ts`). New tools go here, not on the main screen.
+- ⚖️ **Fees vs return** moved here from the main screen (teaser + the full-screen calculator from v1.36).
+- 📈 **Holdings side by side:** one line per holding and pension fund, each growing from today's balance at the return the projection uses (holdings: return × scenario factor − fee; pension: return − accumulation fee). There are no deposits, withdrawals or goals, so the lines compare. Inflation-adjusted when the app is.
+  - "From ₪100K" starts every line at ₪100K.
+  - Horizon 10, 20 or 30 years.
+  - The list below is the legend, sorted by end value: tap a name to show or hide its line, plus Funds / All / None.
+  - Cash and stocks start hidden.
+  - Touch or hover for any year.
+- 🏷️ **Fees per holding:** a table, priciest first, with each holding's fee on balance (coloured: up to 0.3% green, to 0.7% amber, above red), fee on deposits, and ₪ a year (today's balance × fee on balance; pension funds also add a year of monthly deposits × deposit fee). The expected yearly cost, when known, sits under the name.
+  - Totals: ₪ a year, and the balance-weighted average fee.
+  - Cash and stock grants are left out.
+
 **v1.36 (Fees vs return, full screen):** the panel is now a teaser (your cheapest and priciest fee) with a **⚖️ Open the fee check** button; the calculator opens in its own full-screen window (`#fcDlg`; a centred 760px window on wide screens), in numbered steps:
 1. 🥊 Pick the two contenders (A and B, with ⇅ Swap).
 2. 💰 Your money and time (amount, monthly deposit, a years slider with a number box).
