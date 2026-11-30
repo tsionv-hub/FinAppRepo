@@ -541,3 +541,10 @@ dialog.fsdlg::backdrop { background: rgba(0, 0, 0, .45); }
 .tnamt input { min-width: 0; }
 @media (max-width: 400px) { .tnamt { grid-template-columns: 1fr; } }
 .tkamt { font-size: 13px; font-weight: 600; color: var(--mu); font-variant-numeric: tabular-nums; }
+/* 🛟 Backups (v1.43). */
+.bkst { font-weight: 600; margin: 4px 0; } .bkst.ok { color: var(--ok); }
+.bklist { display: grid; gap: 2px; margin-top: 4px; }
+.bkrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--ln); font-size: 14px; }
+.bkrow .lbl { display: block; font-size: 12px; }
+.bkrow button { flex: none; font-size: 13px; padding: 5px 10px; }
+.bktabs { margin: 6px 0 10px; padding-inline-start: 18px; font-size: 13.5px; columns: 2; }

@@ -28,6 +28,8 @@ export const KEYS = {
   sheets: P + 'sheets',
   /** Holdings panel: period shown in the official returns chart (UI choice only). */
   ofcPeriod: P + 'ofc_period',
+  /** Drive backups turned on (v1.43): sign-in also asks for drive.file. A choice, not a secret. */
+  drive: P + 'drive',
 } as const;
 
 function ls(): Storage | null {

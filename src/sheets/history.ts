@@ -1,22 +1,22 @@
-// History log (SPEC v1.42): the app keeps a diary of your money in the sheet.
-// On each load it appends one line to the History tab (totals) and one line per holding and pension fund to
-// HistoryDetail, but only when the last line is at least `history_interval_days` old (default 7), or when
-// something you change by hand differs from the last line (amounts, deposits, fees, tracks, goals, loans).
-// Live-priced rows (a ticker or a quantity) are left out of that check, as they move every day.
-// Pure, apart from writeHistory.
+// History log (SPEC v1.42, v1.43): the app keeps a diary of your money in the sheet.
+// On each load it writes one line to the History tab (totals, and each holding in a compact `detail` cell),
+// but only when the last line is at least `history_interval_days` old (default 7), or when something you
+// change by hand differs from the last line (amounts, deposits, fees, tracks, goals, loans). At most one line
+// a day: a later change on the same day replaces that day's line. Live-priced rows (a ticker or a quantity)
+// are left out of the change check, as they move every day. Pure, apart from writeHistory.
 
 import type { Cell, Rows } from '../model/parse';
 import { a1, SheetsClient } from './api';
 
 export const HISTORY_TAB = 'History';
-export const DETAIL_TAB = 'HistoryDetail';
-export const HISTORY_COLS = ['date', 'reason', 'total_pre_tax_ILS', 'total_post_tax_ILS', 'liquid_post_tax_ILS', 'pension_ILS', 'free_money_ILS', 'retirement_year', 'projected_post_tax_at_retirement_ILS', 'fingerprint', 'app_version'] as const;
-export const DETAIL_COLS = ['date', 'id', 'name', 'type', 'value_ILS', 'deposited_ILS', 'amount', 'currency', 'rate', 'return_used_pct', 'return_source'] as const;
+export const HISTORY_COLS = ['date', 'reason', 'total_pre_tax_ILS', 'total_post_tax_ILS', 'liquid_post_tax_ILS', 'pension_ILS', 'free_money_ILS', 'retirement_year', 'projected_post_tax_at_retirement_ILS', 'fingerprint', 'app_version', 'detail'] as const;
 
 export type LogReason = 'first' | 'interval' | 'change';
 
 /** One History line as read back: its date and the totals. */
 export interface HistoryPoint {
+  /** Sheet row (1-based), to replace the day's line. */
+  row: number;
   date: Date;
   preTax: number;
   postTax: number;
@@ -62,13 +62,16 @@ export function fingerprint(t: { holdings: Rows; pension: Rows; deposits: Rows; 
   return hash(parts.map((p) => p.join('\n')).join('\n#\n'));
 }
 
-/** Should the app add a line now? First line ever, the interval has passed, or your data changed. Interval 0 = off. */
+/** Should the app write a line now? First line ever, the interval has passed, or your data changed. Interval 0 = off. */
 export function shouldLog(last: HistoryPoint | undefined, now: Date, intervalDays: number, fp: string): LogReason | null {
   if (!(intervalDays > 0)) return null;
   if (!last) return 'first';
   if (fp !== last.fingerprint) return 'change';
   return (now.getTime() - last.date.getTime()) / 86400000 >= intervalDays - 1 / 24 ? 'interval' : null;
 }
+
+/** Same calendar day (local time): the new line replaces that day's line instead of adding one. */
+export const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 /** "2026-11-30 14:05", local time: sorts as text and reads the same in any sheet locale. */
 export function stamp(d: Date): string {
@@ -86,11 +89,12 @@ export function parseHistory(rows: Rows): HistoryPoint[] {
   const head = (rows[0] ?? []).map(s);
   const c = (k: string) => head.indexOf(k);
   const out: HistoryPoint[] = [];
-  for (const r of rows.slice(1)) {
+  rows.forEach((r, i) => {
+    if (!i) return;
     const date = parseStamp(r[c('date')]);
-    if (!date) continue;
-    out.push({ date, preTax: Number(r[c('total_pre_tax_ILS')]) || 0, postTax: Number(r[c('total_post_tax_ILS')]) || 0, fingerprint: s(r[c('fingerprint')]) });
-  }
+    if (!date) return;
+    out.push({ row: i + 1, date, preTax: Number(r[c('total_pre_tax_ILS')]) || 0, postTax: Number(r[c('total_post_tax_ILS')]) || 0, fingerprint: s(r[c('fingerprint')]) });
+  });
   return out.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
@@ -127,23 +131,27 @@ export interface Snapshot {
 const r0 = (v: number | null) => (v == null || !Number.isFinite(v) ? '' : Math.round(v));
 const r2 = (v: number | null) => (v == null || !Number.isFinite(v) ? '' : Math.round(v * 100) / 100);
 
+/**
+ * Each holding in one compact JSON cell: {"H4":[value, deposited, amount, currency, rate, return %, source], …}
+ * (ILS rounded to whole shekels; about 1 KB for 30 holdings).
+ */
+export function detailCell(x: Snapshot): string {
+  const o: Record<string, Cell[]> = {};
+  for (const h of x.detail) o[h.id || h.name] = [r0(h.value), r0(h.deposited), r2(h.amount), h.currency, h.rate == null ? '' : Math.round(h.rate * 10000) / 10000, r2(h.ret), h.src];
+  return JSON.stringify(o);
+}
+
 export function historyRow(x: Snapshot): Cell[] {
-  return [stamp(x.date), x.reason, r0(x.preTax), r0(x.postTax), r0(x.liquidPostTax), r0(x.pension), r0(x.free), x.retirementYear ?? '', r0(x.atRetirement), x.fingerprint, x.version];
+  return [stamp(x.date), x.reason, r0(x.preTax), r0(x.postTax), r0(x.liquidPostTax), r0(x.pension), r0(x.free), x.retirementYear ?? '', r0(x.atRetirement), x.fingerprint, x.version, detailCell(x)];
 }
 
-export function detailRows(x: Snapshot): Cell[][] {
-  const d = stamp(x.date);
-  return x.detail.map((h) => [d, h.id, h.name, h.type, r0(h.value), r0(h.deposited), r2(h.amount), h.currency, h.rate == null ? '' : Math.round(h.rate * 10000) / 10000, r2(h.ret), h.src]);
-}
-
-/** Appends one snapshot, creating the two tabs (with their header row) the first time. Values are written as typed (RAW). */
-export async function writeHistory(c: SheetsClient, tabs: string[], x: Snapshot): Promise<void> {
-  const make = [HISTORY_TAB, DETAIL_TAB].filter((t) => !tabs.includes(t));
-  if (make.length) {
-    await c.addTabs(make);
-    await c.batchUpdate(make.map((t) => ({ range: a1(t, 'A1'), values: [[...(t === HISTORY_TAB ? HISTORY_COLS : DETAIL_COLS)]] })));
-  }
-  await c.append(a1(HISTORY_TAB, 'A1'), [historyRow(x)], true);
-  const rows = detailRows(x);
-  if (rows.length) await c.append(a1(DETAIL_TAB, 'A1'), rows, true);
+/**
+ * Writes one line: replaces `replaceRow` (the same day's line) or appends. Creates the tab the first time, and
+ * brings an older header (without `detail`) up to date. Values are written as typed (RAW), so dates stay text.
+ */
+export async function writeHistory(c: SheetsClient, tabs: string[], header: string[], x: Snapshot, replaceRow: number | null): Promise<void> {
+  if (!tabs.includes(HISTORY_TAB)) await c.addTabs([HISTORY_TAB]);
+  if (header.join('|') !== HISTORY_COLS.join('|')) await c.update(a1(HISTORY_TAB, 'A1'), [[...HISTORY_COLS]]);
+  if (replaceRow) await c.update(a1(HISTORY_TAB, 'A' + replaceRow), [historyRow(x)], true);
+  else await c.append(a1(HISTORY_TAB, 'A1'), [historyRow(x)], true);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detailRows, fingerprint, historyRow, parseHistory, pastPoints, shouldLog, stamp, type Snapshot } from '../src/sheets/history';
+import { detailCell, fingerprint, historyRow, parseHistory, pastPoints, sameDay, shouldLog, stamp, type Snapshot } from '../src/sheets/history';
 
 // Made-up tabs.
 const H = [
@@ -33,13 +33,17 @@ describe('history: what counts as a change', () => {
 });
 
 describe('history: when to log', () => {
-  const last = { date: new Date(2026, 10, 20, 9, 0), preTax: 1, postTax: 1, fingerprint: 'abc' };
+  const last = { row: 2, date: new Date(2026, 10, 20, 9, 0), preTax: 1, postTax: 1, fingerprint: 'abc' };
   it('first line, interval, change, or nothing', () => {
     expect(shouldLog(undefined, new Date(2026, 10, 30), 7, 'abc')).toBe('first');
     expect(shouldLog(last, new Date(2026, 10, 25), 7, 'abc')).toBeNull();
     expect(shouldLog(last, new Date(2026, 10, 27, 9, 0), 7, 'abc')).toBe('interval');
     expect(shouldLog(last, new Date(2026, 10, 21), 7, 'xyz')).toBe('change');
     expect(shouldLog(last, new Date(2026, 11, 30), 0, 'xyz')).toBeNull();
+  });
+  it('one line a day: a change later the same day replaces it', () => {
+    expect(sameDay(new Date(2026, 10, 20, 23, 59), last.date)).toBe(true);
+    expect(sameDay(new Date(2026, 10, 21, 0, 1), last.date)).toBe(false);
   });
 });
 
@@ -52,10 +56,10 @@ describe('history: rows', () => {
   it('a History line and its detail lines; read back', () => {
     expect(stamp(snap.date)).toBe('2026-11-30 14:05');
     const row = historyRow(snap);
-    expect(row).toEqual(['2026-11-30 14:05', 'first', 1000, 901, 800, 5000, 100, 2040, 123457, 'abc12345', '9.9.9']);
-    expect(detailRows(snap)[0]).toEqual(['2026-11-30 14:05', 'H1', 'Fund', 'Investment fund', 1000, 900, 1000, 'ILS', 1, 7.12, 'official']);
+    expect(row).toEqual(['2026-11-30 14:05', 'first', 1000, 901, 800, 5000, 100, 2040, 123457, 'abc12345', '9.9.9', detailCell(snap)]);
+    expect(JSON.parse(detailCell(snap))).toEqual({ H1: [1000, 900, 1000, 'ILS', 1, 7.12, 'official'] });
     const back = parseHistory([['date', 'reason', 'total_pre_tax_ILS', 'total_post_tax_ILS', 'liquid_post_tax_ILS', 'pension_ILS', 'free_money_ILS', 'retirement_year', 'projected_post_tax_at_retirement_ILS', 'fingerprint'], row, ['junk']]);
-    expect(back).toEqual([{ date: snap.date, preTax: 1000, postTax: 901, fingerprint: 'abc12345' }]);
+    expect(back).toEqual([{ row: 2, date: snap.date, preTax: 1000, postTax: 901, fingerprint: 'abc12345' }]);
   });
   it('past points: months before now, today’s money with inflation; today’s own line is not drawn', () => {
     const now = new Date(2026, 10, 30);
