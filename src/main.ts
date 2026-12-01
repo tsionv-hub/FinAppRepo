@@ -114,6 +114,17 @@ function showStep(step: Step, err?: string | null): void {
   $('setupSign').hidden = step !== 'sign';
   $('setupCheck').hidden = step !== 'check';
   $('setupMore').hidden = false;
+  // The welcome: a greeting everywhere; the promise and the feature chips on the first screens.
+  $('wl').hidden = true;
+  stopTips();
+  $('hero').hidden = false;
+  $('heroHi').textContent = greeting();
+  // First visit (sheet link): the full welcome. Sign-in: shorter, so the Google button shows without scrolling.
+  const full = step === 'sheet';
+  $('hero').classList.toggle('mid', step === 'sign');
+  $('hero').classList.toggle('compact', !full && step !== 'sign');
+  $('heroChips').hidden = !full;
+  $('heroP').hidden = !full;
   if (step !== 'check') $('reload').hidden = true;
   $('sheetBar').hidden = true;
   placeReload();
@@ -164,7 +175,7 @@ async function signInTap(returnTo = ''): Promise<void> {
   const b = $<HTMLButtonElement>('signIn');
   // While Google's window is open the button says so, and can't be tapped twice.
   b.disabled = true;
-  b.textContent = '⏳ ' + t('signWait');
+  $('signInT').textContent = t('signWait');
   try {
     if (authMode() === 'redirect') return signInRedirect({ returnTo });
     await signInPopup();
@@ -173,15 +184,49 @@ async function signInTap(returnTo = ''): Promise<void> {
     showMsg(errorText(e));
   } finally {
     b.disabled = false;
-    b.textContent = t('contG');
+    $('signInT').textContent = t('contG');
   }
 }
 
-/** Signed in, sheet not read yet: no sign-in button on screen, just "Signed in · reading your sheet…". */
+/** Signed in, sheet not read yet: a friendly loading card (steps, a small animation, tips); no sign-in button. */
 function signedInWait(): void {
   if (!$('app').hidden) return;
   screen('setup');
-  for (const id of ['setupSheet', 'setupDemo', 'setupClient', 'setupSign', 'setupCheck', 'setupMore']) $(id).hidden = true;
+  for (const id of ['setupSheet', 'setupDemo', 'setupClient', 'setupSign', 'setupCheck', 'setupMore', 'hero']) $(id).hidden = true;
+  $('wl').hidden = false;
+  $('wl2').className = 'now';
+  $('wl3').className = '';
+  startTips();
+}
+
+// ---------- welcome ----------
+
+/** "Good evening 👋", or "Welcome back · Good evening 👋" for someone who signed in on this phone before. */
+function greeting(): string {
+  const h = new Date().getHours();
+  const g = t(h >= 5 && h < 12 ? 'hiMorning' : h >= 12 && h < 17 ? 'hiAfternoon' : h >= 17 && h < 22 ? 'hiEvening' : 'hiNight');
+  return (wasSignedIn() ? t('hiBack') + ' · ' : '') + g + ' 👋';
+}
+
+const TIPS = ['tip1', 'tip2', 'tip3', 'tip4', 'tip5', 'tip6', 'tip7', 'tip8'] as const;
+let tipTimer: ReturnType<typeof setInterval> | null = null;
+let tipAt = Math.floor(Math.random() * TIPS.length);
+/** A friendly tip under the loading steps, a new one every few seconds while it shows. */
+function startTips(): void {
+  const show = () => {
+    const el = $('wlTip');
+    el.classList.remove('in');
+    void el.offsetWidth;
+    el.textContent = '💡 ' + t(TIPS[tipAt++ % TIPS.length]);
+    el.classList.add('in');
+  };
+  show();
+  if (tipTimer) clearInterval(tipTimer);
+  tipTimer = setInterval(() => ($('wl').hidden || $('setup').hidden ? stopTips() : show()), 4500);
+}
+function stopTips(): void {
+  if (tipTimer) clearInterval(tipTimer);
+  tipTimer = null;
 }
 
 function download(bytes: Uint8Array, name: string): void {

@@ -333,6 +333,22 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.45 (Welcome screens):**
+- **The setup screens open with a hero:**
+  - an app mark (gradient tile with a rising line) and a greeting by time of day ("Good morning/afternoon/evening/night 👋", with "Welcome back ·" if this phone signed in before);
+  - "Your money, one clear plan.";
+  - on the first screen (sheet link) only, a short promise and four feature chips.
+  - The sign-in screen uses a shorter hero, so the Google button shows without scrolling. Other steps use a compact one.
+- **Sign-in card:** a Google-style button (G mark) and three reassurance lines.
+- **Extra options** (template, example, forget, sign-in test) are a quiet row at the bottom.
+- **The signed-in wait** is a card, not a message:
+  - an animated mini chart;
+  - the title "Getting your plan ready…";
+  - steps: ✓ Signed in with Google → Reading your sheet (spinner) → Building your projection (marked once the sheet is read);
+  - a 💡 tip that changes every 4.5 s.
+  - An error replaces it with the usual message.
+- Motion respects "reduce motion".
+
 **v1.44 (Sign-in screen; Backups line):**
 - **Sign-in:**
   - After Continue with Google, the button shows "Opening Google…" and can't be tapped twice.
