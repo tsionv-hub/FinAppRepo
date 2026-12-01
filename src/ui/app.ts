@@ -76,6 +76,12 @@ const pill = (ok: boolean, text: string) => `<span class="pill ${ok ? 'ok' : 'ba
 // ---------- messages ----------
 
 export function showMsg(text: string | null): void {
+  // Anything but the loading line (an error, say) replaces the loading card.
+  const wl = document.getElementById('wl');
+  if (text && wl && !wl.hidden) {
+    if (text === t('loading') || text.endsWith(t('loadingIn'))) return;
+    wl.hidden = true;
+  }
   const m = $('msg');
   m.hidden = !text;
   m.textContent = text ?? '';
@@ -162,6 +168,12 @@ export async function load(): Promise<void> {
       const rows = exampleRows();
       res = fromRows('Example', Object.keys(rows), rows, start);
     } else res = await loadSheet(c!, start);
+    // The loading card: the sheet is read, now the plan is being built.
+    const s2 = document.getElementById('wl2'), s3 = document.getElementById('wl3');
+    if (s2 && s3) {
+      s2.className = 'done';
+      s3.className = 'now';
+    }
     showMsg(null);
     $('reload').hidden = false;
     if (!res.data) {

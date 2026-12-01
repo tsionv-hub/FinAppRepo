@@ -231,6 +231,8 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.screenshot({ path: OUT + '/example.png', fullPage: true });
   await page.click('#demoExit');
   await page.waitForSelector('#setupSheet:not([hidden])');
+  ok((await page.isVisible('#hero')) && (await page.locator('#heroChips li').count()) === 4 && (await txt('.hero-t')) === 'Your money, one clear plan.', 'first screen: a welcome with the app mark, a promise and four feature chips');
+  await page.screenshot({ path: OUT + '/welcome.png' });
   ok(sheetCalls === 0 && writes.length === 0, 'example mode made no Google calls');
   await page.goto(URL0 + '?example');
   await page.waitForSelector('#app:not([hidden])');
@@ -285,11 +287,12 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.fill('#cid', CLIENT);
   await page.click('#cidGo');
   ok(await page.isVisible('#setupSign'), 'then asks to sign in');
+  ok(/^(Good (morning|afternoon|evening|night)) 👋$/.test(await txt('#heroHi')) && (await page.isVisible('#signIn')) && (await page.$eval('#signIn', (b) => b.getBoundingClientRect().bottom <= window.innerHeight)), 'the welcome greets by time of day, and the Google button shows without scrolling: ' + (await txt('#heroHi')));
   await page.screenshot({ path: OUT + '/setup-sign.png' });
   sheetsDelay = 700;
   await page.click('#signIn');
-  await page.waitForFunction(() => /Signed in with Google\. Reading your sheet/.test(document.getElementById('msg')!.textContent!));
-  ok(!(await page.isVisible('#signIn')) && !(await page.isVisible('#setupSign')) && !(await page.isVisible('#setupMore')), 'after signing in the button is gone: "✅ Signed in with Google. Reading your sheet…"');
+  await page.waitForSelector('#wl:not([hidden])');
+  ok(!(await page.isVisible('#signIn')) && !(await page.isVisible('#setupSign')) && !(await page.isVisible('#setupMore')) && (await page.getAttribute('#wl1', 'class')) === 'done' && (await txt('#wl1')).includes('Signed in with Google') && (await txt('#wl2')).includes('Reading your sheet') && /^💡 .{10,}/.test(await txt('#wlTip')) && !(await page.isVisible('#msg')), 'after signing in: a loading card (✓ Signed in with Google, Reading your sheet…, a tip); no sign-in button');
   await page.screenshot({ path: OUT + '/signed-in-loading.png' });
   sheetsDelay = 0;
   await page.waitForSelector('#setupCheck:not([hidden])');

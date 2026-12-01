@@ -35,7 +35,7 @@ Always open the app from its icon.
 3. Google shows **"Google hasn't verified this app"**. That's normal for a private app: tap **Advanced** → **Go to Finance Planner** → **Continue**.
 4. The **Sheet check** shows what was found. When everything has a ✓, tap **Open the planner**.
 
-Next time: open the icon → **Continue with Google**. The app keeps no login on the phone, on purpose. Once you've signed in, the screen says **✅ Signed in with Google. Reading your sheet…**: just wait.
+Next time: open the icon → **Continue with Google**. The app keeps no login on the phone, on purpose. Once you've signed in, a **Getting your plan ready…** card shows the steps (✓ signed in, reading your sheet, building your projection) and a tip while you wait.
 
 **Several sheets** (for example your own and your parents'): the nickname of the open sheet is shown at the top. Tap it to switch sheets, **Add a sheet** (link + nickname) or **Rename this sheet**. Each sheet is checked once the first time you open it. You need to be signed in with a Google account that can open the sheet. **Remove this sheet** (bottom) takes it off the list; the sheet itself isn't touched.
 
