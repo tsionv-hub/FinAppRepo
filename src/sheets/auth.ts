@@ -9,6 +9,8 @@
 import { get, KEYS, remove, set } from '../storage';
 
 export const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+/** Drive backups (v1.43): only files the app itself creates. Asked for once backups are turned on. */
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 
 export type AuthMode = 'popup' | 'redirect';
@@ -17,6 +19,8 @@ export interface Token {
   accessToken: string;
   /** Epoch ms. */
   expiresAt: number;
+  /** Scopes Google granted. */
+  scopes: string[];
 }
 
 export type RedirectResult =
@@ -66,10 +70,31 @@ export function getToken(now = Date.now()): Token | null {
   return token && token.expiresAt - 60_000 > now ? token : null;
 }
 
-function keep(accessToken: string, expiresIn: number): void {
-  token = { accessToken, expiresAt: Date.now() + (expiresIn || 3600) * 1000 };
+function keep(accessToken: string, expiresIn: number, scope = ''): void {
+  const scopes = scope.split(' ').filter(Boolean);
+  token = { accessToken, expiresAt: Date.now() + (expiresIn || 3600) * 1000, scopes };
   set(KEYS.signedIn, '1');
+  // Drive was asked for but not granted (unticked on Google's screen): stop asking until turned on again.
+  if (driveWanted() && !scopes.includes(DRIVE_SCOPE)) remove(KEYS.drive);
 }
+
+/** Backups are turned on: sign-in asks for Drive too. */
+export function driveWanted(): boolean {
+  return get(KEYS.drive) === '1';
+}
+
+/** The current token can use Drive (backups). */
+export function hasDrive(): boolean {
+  return !!getToken()?.scopes.includes(DRIVE_SCOPE);
+}
+
+/** Turns Drive backups on: from now on sign-in asks for Drive as well. Call signInPopup / signInRedirect next. */
+export function wantDrive(): void {
+  set(KEYS.drive, '1');
+}
+
+/** The scopes to ask for. */
+const scopes = () => (driveWanted() ? SCOPE + ' ' + DRIVE_SCOPE : SCOPE);
 
 export function forgetToken(): void {
   token = null;
@@ -151,11 +176,11 @@ export async function signInPopup(prompt: '' | 'consent' | 'select_account' = ''
   await new Promise<void>((res, rej) => {
     const c = window.google!.accounts.oauth2.initTokenClient({
       client_id: id,
-      scope: SCOPE,
+      scope: scopes(),
       callback: (r) => {
         if (r.error || !r.access_token) return rej(new AuthError(r.error || 'no_token'));
         if (!r.scope?.split(' ').includes(SCOPE)) return rej(new AuthError('scope_not_granted'));
-        keep(r.access_token, Number(r.expires_in) || 3600);
+        keep(r.access_token, Number(r.expires_in) || 3600, r.scope);
         res();
       },
       // popup_closed, popup_failed_to_open, unknown
@@ -183,7 +208,7 @@ export function signInRedirect(opts: { silent?: boolean; returnTo?: string } = {
     client_id: id,
     redirect_uri: redirectUri(),
     response_type: 'token',
-    scope: SCOPE,
+    scope: scopes(),
     state,
     include_granted_scopes: 'true',
   });
@@ -208,6 +233,6 @@ export function handleRedirect(): RedirectResult {
   if (!saved || saved.state !== q.get('state')) return { kind: 'error', error: 'state_mismatch', silent: false, returnTo };
   if (q.has('error')) return { kind: 'error', error: q.get('error') ?? 'error', silent: saved.silent, returnTo };
   if (!q.get('scope')?.split(' ').includes(SCOPE)) return { kind: 'error', error: 'scope_not_granted', silent: saved.silent, returnTo };
-  keep(q.get('access_token') ?? '', parseInt(q.get('expires_in') ?? '3600', 10));
+  keep(q.get('access_token') ?? '', parseInt(q.get('expires_in') ?? '3600', 10), q.get('scope') ?? '');
   return { kind: 'ok', returnTo };
 }

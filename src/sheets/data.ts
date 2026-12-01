@@ -8,6 +8,7 @@ import type { Goal, Holding, Loan, PensionFund, Settings, StartMonth } from '../
 import { num, type Cell, type Rows } from '../model/parse';
 import { a1, columnLetter, SheetsClient, SheetsError } from './api';
 import { RULES, validate, type Checklist } from './validate';
+import { fingerprint, HISTORY_TAB, parseHistory, type HistoryPoint } from './history';
 
 export interface SheetData {
   title: string;
@@ -27,6 +28,13 @@ export interface SheetData {
   /** The Pension tab as read (empty when there is none). */
   pensionRows: Rows;
   fetchedAt: number;
+  /** The sheet's tab names. */
+  tabs: string[];
+  /** Stamp of everything entered by hand (src/sheets/history.ts), to tell whether it changed since the last History line. */
+  fingerprint: string;
+  /** History lines, oldest first (empty when there is no History tab), and the tab's header row. */
+  history: HistoryPoint[];
+  historyHeader: string[];
 }
 
 export interface LoadResult {
@@ -40,6 +48,8 @@ export interface LoadResult {
 export async function loadSheet(c: SheetsClient, start: StartMonth): Promise<LoadResult> {
   const meta = await c.meta();
   const present = Object.keys(RULES).filter((t) => meta.tabs.includes(t));
+  // The History tab (v1.42) is read too when it exists; it isn't part of the sheet check.
+  if (meta.tabs.includes(HISTORY_TAB)) present.push(HISTORY_TAB);
   const got = present.length ? await c.batchGet(present.map((t) => (t === 'Settings' ? a1(t, 'A:C') : a1(t)))) : [];
   const rows: Record<string, Rows> = {};
   present.forEach((t, i) => (rows[t] = got[i] ?? []));
@@ -72,6 +82,10 @@ export function fromRows(title: string, tabs: string[], rows: Record<string, Row
       holdingsRows: rows.Holdings,
       pensionRows: rows.Pension ?? [],
       fetchedAt: Date.now(),
+      tabs,
+      fingerprint: fingerprint({ holdings: rows.Holdings, pension: rows.Pension ?? [], deposits: rows.Deposits ?? [], grants: rows.Grants ?? [], goals: rows.Goals, loans: rows.Loans ?? [] }),
+      history: rows[HISTORY_TAB] ? parseHistory(rows[HISTORY_TAB]) : [],
+      historyHeader: (rows[HISTORY_TAB]?.[0] ?? []).map((h) => String(h ?? '').trim()),
     },
   };
 }

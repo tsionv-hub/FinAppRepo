@@ -13,12 +13,14 @@ import { appendGoals, fromRows, loadSheet, MissingColumnError, saveDeposit, save
 import { exampleOfficialRecords, examplePeerRecords, exampleRows } from '../example';
 import { initFeeCheck, renderFeeCheck } from './feecheck';
 import { initTools, renderTools } from './tools';
+import { autoBackup, backupAfterImport, initBackups, showLastLine } from './backups';
 import { fetchPeers, peersFrom } from '../official/peers';
+import { HISTORY_COLS, HISTORY_TAB, pastPoints, sameDay, shouldLog, writeHistory } from '../sheets/history';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
 import { parseDelta, type DeltaProduct } from '../import/delta';
 import { draftOf, planGoals, saveGoalsReview, changedFields, type GoalDraft } from '../sheets/goals';
 import { addHolding, defaultTax, formulaKeys, HOLDING_FIELDS, HOLDING_TYPES, removeHolding, saveHolding, type Field } from '../sheets/edit';
-import { applyOfficial, costParts, costTotal, fetchOfficial, fundIds, key as offKey, latest, lookupHoldings, lookupPension, dbFor } from '../official/gov';
+import { applyOfficial, bestSource, costParts, costTotal, fetchOfficial, fundIds, key as offKey, latest, lookupHoldings, lookupPension, dbFor } from '../official/gov';
 import type { Official, RetPart } from '../model/types';
 import type { Rows } from '../model/parse';
 import type { Checklist } from '../sheets/validate';
@@ -48,6 +50,9 @@ export interface AppDeps {
   onReady: () => void;
   /** True while exploring the built-in example (no Google calls, no saves). */
   demo: () => boolean;
+  /** Backups (v1.43): sign in again asking for Drive too; save a new sheet to the phone's list and open it. */
+  connectDrive: () => Promise<void>;
+  openSheet: (id: string, nick: string) => void;
 }
 
 let deps: AppDeps;
@@ -71,6 +76,12 @@ const pill = (ok: boolean, text: string) => `<span class="pill ${ok ? 'ok' : 'ba
 // ---------- messages ----------
 
 export function showMsg(text: string | null): void {
+  // Anything but the loading line (an error, say) replaces the loading card.
+  const wl = document.getElementById('wl');
+  if (text && wl && !wl.hidden) {
+    if (text === t('loading') || text.endsWith(t('loadingIn'))) return;
+    wl.hidden = true;
+  }
   const m = $('msg');
   m.hidden = !text;
   m.textContent = text ?? '';
@@ -148,7 +159,8 @@ export async function load(): Promise<void> {
   const demo = deps.demo();
   const c = deps.client();
   if (!c && !demo) return;
-  showMsg(t('loading'));
+  // Coming from the sign-in screen: say clearly that sign-in worked and only the sheet is loading.
+  showMsg(!demo && $('app').hidden ? '✅ ' + t('loadingIn') : t('loading'));
   start = startFromDate(new Date());
   try {
     let res: LoadResult;
@@ -156,6 +168,12 @@ export async function load(): Promise<void> {
       const rows = exampleRows();
       res = fromRows('Example', Object.keys(rows), rows, start);
     } else res = await loadSheet(c!, start);
+    // The loading card: the sheet is read, now the plan is being built.
+    const s2 = document.getElementById('wl2'), s3 = document.getElementById('wl3');
+    if (s2 && s3) {
+      s2.className = 'done';
+      s3.className = 'now';
+    }
     showMsg(null);
     $('reload').hidden = false;
     if (!res.data) {
@@ -475,6 +493,57 @@ export function render(): void {
     cgTax: p.cgTax, incomeTax: p.incomeTax,
     goals: cache.goals.filter((g) => !g.series).map((g) => ({ name: goalName(g.name, g.nameHe), months: goalStep(start, g) })).filter((g) => g.months > 0),
     peers: (db, period) => (deps.demo() ? Promise.resolve(peersFrom(db, examplePeerRecords(db, period))) : fetchPeers(db, period)) });
+  maybeLogHistory(d, td, p);
+  showLastLine();
+  autoBackup(__APP_VERSION__);
+}
+
+// ---------- history log (SPEC v1.42) ----------
+
+/** The data a History line was already considered for (once per load). */
+let historyDone: SheetData | null = null;
+
+/**
+ * Adds a History line (and one HistoryDetail line per holding) when the last one is old enough or your data changed.
+ * Waits for the official returns, so the projected retirement amount uses them. Quietly does nothing in example mode,
+ * when signed out, or if the write fails (e.g. a read-only sheet).
+ */
+function maybeLogHistory(d: SheetData, td: { preTax: number; postTax: number; liquidPostTax: number }, p: Params): void {
+  if (deps.demo() || historyDone === d || officialState === 'loading' || !cache) return;
+  const c = deps.client();
+  if (!c) return;
+  historyDone = d;
+  const now = new Date();
+  const reason = shouldLog(d.history[d.history.length - 1], now, d.settings.historyIntervalDays, d.fingerprint);
+  if (!reason) return;
+  const rg = cache.r.res.find((x) => x.g.retirement);
+  const atRet = rg ? cache.r.pts[Math.min(rg.k, cache.r.pts.length - 1)][2] * (p.inflationOn ? Math.pow(1 + p.inflationRate, rg.k / 12) : 1) : null;
+  const detail = [
+    ...d.holdings.filter((h) => !h.synthetic).map((h) => ({
+      id: h.id ?? '', name: h.name, type: h.type, value: h.value, deposited: h.deposited, amount: h.info?.amount ?? null,
+      currency: h.info?.currency ?? 'ILS', rate: h.info?.rate ?? null, ret: h.ret, src: bestSource(h),
+    })),
+    ...d.pension.map((x, i) => ({ id: 'P' + (i + 1), name: x.name, type: 'Pension', value: x.balance, deposited: null, amount: x.balance, currency: 'ILS', rate: 1, ret: x.returnPct, src: bestSource(x) })),
+  ];
+  const snap = {
+    date: now, reason, preTax: td.preTax, postTax: td.postTax, liquidPostTax: td.liquidPostTax,
+    pension: d.pension.reduce((a, x) => a + x.balance, 0), free: cache.fm.free,
+    retirementYear: retirementYear(cache.goals), atRetirement: atRet, fingerprint: d.fingerprint, version: __APP_VERSION__, detail,
+  };
+  // At most one line a day: a later change replaces today's line.
+  const last = d.history[d.history.length - 1];
+  const replace = last && sameDay(last.date, now) ? last.row : null;
+  writeHistory(c, d.tabs, d.historyHeader, snap, replace)
+    .then(() => {
+      if (!d.tabs.includes(HISTORY_TAB)) d.tabs.push(HISTORY_TAB);
+      d.historyHeader = [...HISTORY_COLS];
+      const pt = { row: replace ?? (last ? Math.max(...d.history.map((x) => x.row)) + 1 : 2), date: now, preTax: snap.preTax, postTax: snap.postTax, fingerprint: d.fingerprint };
+      if (replace) d.history[d.history.length - 1] = pt;
+      else d.history.push(pt);
+    })
+    .catch(() => {
+      /* Not critical: the next load tries again. */
+    });
 }
 
 /** Pie colour per holding type: a fixed slot per type, so a type keeps its colour whatever else is there. */
@@ -623,11 +692,14 @@ export function tmView(): void {
   const S = data.settings;
   const rety = retirementYear(goals);
   const yearTicks: { k: number; label: string }[] = [];
-  for (let y = start.year + 1; y <= r.end; y++) yearTicks.push({ k: stepOf(start, y, 0), label: String(y) });
+  // The past from the History tab (v1.42): months before now, in the same money as the projection.
+  const past = pastPoints(data.history, new Date(), p.inflationOn ? p.inflationRate : null);
+  const firstYear = past.length ? monthAt(start, Math.floor(past[0][0])).year + 1 : start.year + 1;
+  for (let y = firstYear; y <= r.end; y++) yearTicks.push({ k: stepOf(start, y, 0), label: String(y) });
   const band = rety != null && S.birthYear != null
     ? { k1: stepOf(start, rety, 0), k2: stepOf(start, S.birthYear + S.pensionStartAge, 0), label1: t('agel', { a: rety - S.birthYear }), label2: t('agel', { a: S.pensionStartAge }) }
     : null;
-  $('chart').innerHTML = chartSvg({ pts: r.pts, res: r.res, free: cache.free ?? [], sel: k, yearTicks, band });
+  $('chart').innerHTML = chartSvg({ pts: r.pts, res: r.res, free: cache.free ?? [], sel: k, yearTicks, band, past, nowLabel: t('now') });
 
   // Holdings at the selected month.
   const s = snaps[k];
@@ -1506,6 +1578,7 @@ export function initApp(d: AppDeps): void {
   $('grv').addEventListener('click', () => goalsReview());
   initFeeCheck();
   initTools();
+  initBackups({ client: () => deps.client(), demo: () => deps.demo(), openDialog: (a, b, c) => openDialog(a, b, c), connectDrive: () => deps.connectDrive(), openSheet: (id, nick) => deps.openSheet(id, nick), reload: () => load() }, __APP_VERSION__);
   $('rb').addEventListener('click', saveRes);
   $('rb2').addEventListener('click', saveRet);
   $('reload').addEventListener('click', load);
@@ -2062,6 +2135,7 @@ async function dlWrite(chosen: Proposal[]): Promise<void> {
   try {
     const skipped = await applyProposals(c, chosen, { Holdings: data.headers.holdings, Pension: data.headers.pension });
     await load();
+    backupAfterImport(__APP_VERSION__);
     const done = chosen.length - skipped.length;
     openDialog(t('dlT'), '', `<div class="dnote ok">${t('dlDone', { n: done })}</div>`
       + (skipped.length ? `<div class="dnote bad">${esc(t('dlSkip', { f: skipped.map((p) => `${p.name}: ${dlLabel(p.field)}`).join(', ') }))}</div>` : '')

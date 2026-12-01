@@ -61,7 +61,7 @@ export const REQUIRED_KEYS = ['USD', 'capital_gains_tax_pct', 'income_tax_pct'];
 export const OPTIONAL_KEYS = [
   'EUR', 'inflation_enabled', 'inflation_rate_pct', 'monthly_saving_ILS', 'yearly_free_cash_ILS', 'yearly_intel_grant_USD',
   'intel_vest_years', 'intel_vest_every_months', 'birth_year', 'retirement_age', 'pre_retirement_allowance_ILS', 'pension_start_age',
-  'return_factor_optimistic', 'return_factor_moderate', 'return_factor_pessimistic',
+  'return_factor_optimistic', 'return_factor_moderate', 'return_factor_pessimistic', 'history_interval_days',
 ];
 
 export function validate(tabs: string[], rows: Record<string, Rows>): Checklist {

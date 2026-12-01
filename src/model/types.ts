@@ -193,6 +193,8 @@ export type Scenario = 'opt' | 'mod' | 'pes';
 /** Values read from the Settings tab, already parsed. Blank optional values are null. */
 export interface Settings {
   raw: Record<string, string>;
+  /** history_interval_days: the app logs a History line at most this often, unless your data changed (default 7; 0 = off). */
+  historyIntervalDays: number;
   /** Row number (1-based) of each key in the Settings tab, for writing back. */
   rows: Record<string, number>;
   fx: Record<string, number>;

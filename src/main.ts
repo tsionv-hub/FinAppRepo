@@ -5,6 +5,7 @@ import { parseSheetId, SheetsClient } from './sheets/api';
 import {
   authMode, clientId, forgetToken, getToken, handleRedirect, redirectUri, setAuthMode, setClientId, signInPopup,
   signInRedirect, signOut, validClientId, wasSignedIn, type RedirectResult,
+  wantDrive,
 } from './sheets/auth';
 import type { Checklist } from './sheets/validate';
 import { forgetAll, get, KEYS, nickOf, P, remove, removeSheet, saveSheet, savedSheets, set } from './storage';
@@ -112,6 +113,18 @@ function showStep(step: Step, err?: string | null): void {
   $('setupClient').hidden = step !== 'client';
   $('setupSign').hidden = step !== 'sign';
   $('setupCheck').hidden = step !== 'check';
+  $('setupMore').hidden = false;
+  // The welcome: a greeting everywhere; the promise and the feature chips on the first screens.
+  $('wl').hidden = true;
+  stopTips();
+  $('hero').hidden = false;
+  $('heroHi').textContent = greeting();
+  // First visit (sheet link): the full welcome. Sign-in: shorter, so the Google button shows without scrolling.
+  const full = step === 'sheet';
+  $('hero').classList.toggle('mid', step === 'sign');
+  $('hero').classList.toggle('compact', !full && step !== 'sign');
+  $('heroChips').hidden = !full;
+  $('heroP').hidden = !full;
   if (step !== 'check') $('reload').hidden = true;
   $('sheetBar').hidden = true;
   placeReload();
@@ -159,13 +172,61 @@ function onAuthError(): void {
 }
 
 async function signInTap(returnTo = ''): Promise<void> {
+  const b = $<HTMLButtonElement>('signIn');
+  // While Google's window is open the button says so, and can't be tapped twice.
+  b.disabled = true;
+  $('signInT').textContent = t('signWait');
   try {
     if (authMode() === 'redirect') return signInRedirect({ returnTo });
     await signInPopup();
     route();
   } catch (e) {
     showMsg(errorText(e));
+  } finally {
+    b.disabled = false;
+    $('signInT').textContent = t('contG');
   }
+}
+
+/** Signed in, sheet not read yet: a friendly loading card (steps, a small animation, tips); no sign-in button. */
+function signedInWait(): void {
+  if (!$('app').hidden) return;
+  screen('setup');
+  for (const id of ['setupSheet', 'setupDemo', 'setupClient', 'setupSign', 'setupCheck', 'setupMore', 'hero']) $(id).hidden = true;
+  $('wl').hidden = false;
+  $('wl2').className = 'now';
+  $('wl3').className = '';
+  startTips();
+}
+
+// ---------- welcome ----------
+
+/** "Good evening 👋", or "Welcome back · Good evening 👋" for someone who signed in on this phone before. */
+function greeting(): string {
+  const h = new Date().getHours();
+  const g = t(h >= 5 && h < 12 ? 'hiMorning' : h >= 12 && h < 17 ? 'hiAfternoon' : h >= 17 && h < 22 ? 'hiEvening' : 'hiNight');
+  return (wasSignedIn() ? t('hiBack') + ' · ' : '') + g + ' 👋';
+}
+
+const TIPS = ['tip1', 'tip2', 'tip3', 'tip4', 'tip5', 'tip6', 'tip7', 'tip8'] as const;
+let tipTimer: ReturnType<typeof setInterval> | null = null;
+let tipAt = Math.floor(Math.random() * TIPS.length);
+/** A friendly tip under the loading steps, a new one every few seconds while it shows. */
+function startTips(): void {
+  const show = () => {
+    const el = $('wlTip');
+    el.classList.remove('in');
+    void el.offsetWidth;
+    el.textContent = '💡 ' + t(TIPS[tipAt++ % TIPS.length]);
+    el.classList.add('in');
+  };
+  show();
+  if (tipTimer) clearInterval(tipTimer);
+  tipTimer = setInterval(() => ($('wl').hidden || $('setup').hidden ? stopTips() : show()), 4500);
+}
+function stopTips(): void {
+  if (tipTimer) clearInterval(tipTimer);
+  tipTimer = null;
 }
 
 function download(bytes: Uint8Array, name: string): void {
@@ -275,6 +336,7 @@ function wire(): void {
     route();
   });
   $('signIn').addEventListener('click', () => signInTap());
+
   $('chkAgain').addEventListener('click', () => load());
   $('openApp').addEventListener('click', () => showApp());
   for (const b of ['tplBtn', 'tplBtn2']) $(b).addEventListener('click', () => download(templateXlsx(), 'finance-planner-template.xlsx'));
@@ -377,6 +439,7 @@ async function checkForUpdate(): Promise<void> {
 function route(): void {
   $('demoBar').hidden = !demo;
   $('foot').hidden = demo;
+  $('bkLine').hidden = demo;
   if (demo) {
     load();
     return;
@@ -398,10 +461,17 @@ function route(): void {
     }
     return showStep('sign');
   }
+  signedInWait();
   load();
 }
 
 function main(): void {
+  // v1.44.1: the "automatic sign-in" option (v1.44.0) switched phones to the redirect method, which fails when
+  // the redirect address isn't registered in Google Cloud. Put every phone back on the sign-in window, once.
+  if (get(KEYS.authReset) !== '1') {
+    setAuthMode('popup');
+    set(KEYS.authReset, '1');
+  }
   const saved = get(KEYS.lang);
   initApp({
     client,
@@ -414,6 +484,16 @@ function main(): void {
       resumeKeySetup();
     },
     demo: () => demo,
+    connectDrive: async () => {
+      wantDrive();
+      if (authMode() === 'redirect') return signInRedirect({});
+      await signInPopup();
+    },
+    openSheet: (id, nick) => {
+      saveSheet(id, nick);
+      ($('dlg') as HTMLDialogElement).close();
+      useSheet(id);
+    },
   });
   applyLang(saved === 'he' ? 'he' : 'en');
   // Older versions marked the sheet check as done with "1": that meant the current sheet.

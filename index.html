@@ -24,6 +24,19 @@
 
 <!-- First run (SPEC 2): sheet link, sign-in setup, sign-in, sheet check -->
 <section id="setup" hidden>
+  <div class="hero" id="hero">
+    <div class="hero-mark"><svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><defs><linearGradient id="hmg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#16a34a"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="url(#hmg)"/><path d="M14 44 L26 33 L34 38 L49 21" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="21" r="5" fill="#fff"/><path d="M14 50 H50" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/></svg></div>
+    <div class="hero-hi" id="heroHi"></div>
+    <h2 class="hero-t" data-t="heroT"></h2>
+    <p class="hero-p" id="heroP" data-t="heroP"></p>
+    <ul class="hero-chips" id="heroChips"><li data-t="hc1"></li><li data-t="hc2"></li><li data-t="hc3"></li><li data-t="hc4"></li></ul>
+  </div>
+  <div class="card wl" id="wl" hidden aria-live="polite">
+    <div class="wl-anim" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="wl-t" data-t="wlT"></div>
+    <ol class="wl-steps"><li class="done" id="wl1"><span class="wl-ic">✓</span><span data-t="wlS1"></span></li><li class="now" id="wl2"><span class="wl-ic"></span><span data-t="wlS2"></span></li><li id="wl3"><span class="wl-ic"></span><span data-t="wlS3"></span></li></ol>
+    <p class="wl-tip" id="wlTip"></p>
+  </div>
   <div class="card" id="setupSheet" hidden>
     <h2 data-t="setupT"></h2>
     <div id="savedBox" hidden>
@@ -53,10 +66,11 @@
     <div class="lbl bad" id="cidErr"></div>
     <button id="cidGo" style="margin-top:8px;width:100%" data-t="saveL"></button>
   </div>
-  <div class="card" id="setupSign" hidden>
+  <div class="card signc" id="setupSign" hidden>
     <h2 id="signH"></h2>
     <p class="lbl" id="signP"></p>
-    <button id="signIn" style="width:100%" data-t="contG"></button>
+    <button id="signIn" class="gbtn"><span class="gmark" aria-hidden="true"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg></span><span id="signInT" data-t="contG"></span></button>
+    <ul class="trust"><li data-t="tr1"></li><li data-t="tr2"></li><li data-t="tr3"></li></ul>
   </div>
   <div class="card" id="setupCheck" hidden>
     <h2 data-t="chkT"></h2>
@@ -64,9 +78,9 @@
     <div id="chkList"></div>
     <div class="row" style="margin-top:8px"><button class="s" id="chkAgain" data-t="chkAgain"></button><button id="openApp" data-t="openApp"></button></div>
   </div>
-  <div class="card">
+  <div class="more" id="setupMore">
     <p class="lbl" data-t="tplN"></p>
-    <div class="foot" style="justify-content:flex-start;margin:0"><button class="s" id="tplBtn" data-t="tpl"></button><button class="s" id="exBtn" data-t="exDl"></button><button class="s" id="setupForget" data-t="forgetAll"></button><button class="s" id="setupDiag" data-t="diag"></button></div>
+    <div class="foot" style="margin:0"><button class="s" id="tplBtn" data-t="tpl"></button><button class="s" id="exBtn" data-t="exDl"></button><button class="s" id="setupForget" data-t="forgetAll"></button><button class="s" id="setupDiag" data-t="diag"></button></div>
   </div>
 </section>
 
@@ -151,6 +165,7 @@
 <div class="lbl" style="margin-top:8px" data-t="whatif"></div></details>
 
 <button type="button" class="toolsbtn" id="toolsBtn">🧰 <span data-t="tlBtn"></span></button>
+<div class="bkline" id="bkLine"><button class="s" id="bkBtn" data-t="bkBtn"></button><span class="lbl" id="bkLast2"></span></div>
 <div class="foot" id="foot"><button class="s" id="chgSheet" data-t="chg"></button><button class="s" id="tplBtn2" data-t="tpl"></button><button class="s" id="signOut" data-t="out"></button><button class="s" id="forget" data-t="forget"></button></div>
 </div>
 <dialog id="dlg" aria-labelledby="dlgT"><div class="dh"><h2 id="dlgT"></h2><button class="s" id="dlgX" data-t="close"></button></div><div id="dlgB"></div></dialog>

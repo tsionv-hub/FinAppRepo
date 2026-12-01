@@ -21,7 +21,7 @@ Single source of truth. `reference/prototype.html` is the working prototype: whe
 Rows in Settings are found by key; columns in other tabs by header name (column order is free). Numbers may contain commas. Use unformatted values.
 
 ### 3.1 Settings (A key, B value, C notes)
-base_currency (ILS), display_currency (ILS/USD/EUR; bottom-line only), inflation_enabled (0/1), inflation_rate_pct, start_date (app uses the current month), FX rows USD and EUR (rate to ILS, live via GOOGLEFINANCE in the sheet), monthly_saving_ILS, yearly_free_cash_ILS, yearly_intel_grant_USD (a value, not shares), capital_gains_tax_pct (25), income_tax_pct (50), intel_vest_years (4), intel_vest_every_months (6), birth_year, retirement_age, pre_retirement_allowance_ILS (monthly), pension_start_age (67), pension_deposit_growth_pct, pension_exempt_pct, pension_exempt_ceiling_ILS, pension_tax_credit_points (2.25), old_age_allowance_ILS, return_factor_optimistic (1), return_factor_moderate (0.75), return_factor_pessimistic (0.5).
+base_currency (ILS), display_currency (ILS/USD/EUR; bottom-line only), inflation_enabled (0/1), inflation_rate_pct, start_date (app uses the current month), FX rows USD and EUR (rate to ILS, live via GOOGLEFINANCE in the sheet), monthly_saving_ILS, yearly_free_cash_ILS, yearly_intel_grant_USD (a value, not shares), capital_gains_tax_pct (25), income_tax_pct (50), intel_vest_years (4), intel_vest_every_months (6), birth_year, retirement_age, pre_retirement_allowance_ILS (monthly), pension_start_age (67), pension_deposit_growth_pct, pension_exempt_pct, pension_exempt_ceiling_ILS, pension_tax_credit_points (2.25), old_age_allowance_ILS, return_factor_optimistic (1), return_factor_moderate (0.75), return_factor_pessimistic, history_interval_days (days between History lines, default 7; 0 = off) (0.5).
 
 ### 3.2 Holdings
 id, name, vendor, account_number, owner, type, investment_style, investment_track, currency, current_amount, deposited_amount, return_5y_avg_pct, deposit_fee_pct, management_fee_pct, tax_type, include_in_total, ticker, quantity, available_from, opened_date, last_updated, notes; then computed convenience columns (the app ignores them and computes itself).
@@ -332,6 +332,62 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Any part of a return taken from the 6% default shows "no official return data" on the holding or pension fund in the Holdings panel (not while official data is loading).
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
+
+**v1.45 (Welcome screens):**
+- **The setup screens open with a hero:**
+  - an app mark (gradient tile with a rising line) and a greeting by time of day ("Good morning/afternoon/evening/night 👋", with "Welcome back ·" if this phone signed in before);
+  - "Your money, one clear plan.";
+  - on the first screen (sheet link) only, a short promise and four feature chips.
+  - The sign-in screen uses a shorter hero, so the Google button shows without scrolling. Other steps use a compact one.
+- **Sign-in card:** a Google-style button (G mark) and three reassurance lines.
+- **Extra options** (template, example, forget, sign-in test) are a quiet row at the bottom.
+- **The signed-in wait** is a card, not a message:
+  - an animated mini chart;
+  - the title "Getting your plan ready…";
+  - steps: ✓ Signed in with Google → Reading your sheet (spinner) → Building your projection (marked once the sheet is read);
+  - a 💡 tip that changes every 4.5 s.
+  - An error replaces it with the usual message.
+- Motion respects "reduce motion".
+
+**v1.44 (Sign-in screen; Backups line):**
+- **Sign-in:**
+  - After Continue with Google, the button shows "Opening Google…" and can't be tapped twice.
+  - Once signed in, the setup cards are hidden and the message reads "✅ Signed in with Google. Reading your sheet…" until the sheet opens.
+  - (v1.44.0 also offered an automatic sign-in that switched the phone to the redirect method. It locked phones out when the redirect address wasn't registered in Google Cloud, so v1.44.1 removed it and resets every phone to the popup method once, on first start.)
+- **Backups line:** the 🛟 Backups button sits on its own line above the bottom buttons. Under it: "Last backup: <date>", "Drive backups on · none yet", or "Drive backups are off". The time is kept on the phone per sheet (`bk_last`) and refreshed from Drive.
+
+**v1.43 (History: one line a day; Backups):**
+- **History:**
+  - At most one line per calendar day: a later log the same day replaces that day's line (its row is rewritten).
+  - The per-holding data moved into a `detail` column: compact JSON `{"H4":[value_ILS, deposited_ILS, amount, currency, rate, return %, source], …}`, about 1 KB.
+  - The app no longer writes HistoryDetail, and brings an older History header up to date when it next writes.
+- **🛟 Backups** (`src/sheets/backup.ts`, `src/sheets/drive.ts`, `src/ui/backups.ts`). The button is at the bottom of the main screen.
+  - **What a backup is:** a JSON file `{app, format: 1, created, version, kind, sheetTitle, tabs}` with every tab of the sheet as typed (formulas as text, dates as shown), trimmed of empty ends.
+  - **Drive (optional):**
+    - "Turn on Drive backups" stores a choice on the phone (`drive`), and sign-in then also asks for `drive.file`, which only covers files the app creates. If Google doesn't grant it, the choice is cleared.
+    - Files go to a folder "Finance Planner backups", made by the app and found by appProperties, tagged `fpBackup`, `sheet`, `kind` and `title`.
+    - **Kinds:** monthly (the first load of each calendar month, if nothing was backed up that month), import (after a Delta import is written), manual (Back up now), pre-restore (before replacing tabs).
+    - **Kept per sheet:** 12 monthly, 1 import, 10 manual, 3 pre-restore; older ones are deleted after each new backup.
+  - **Without Drive:** "Save a backup file to this phone" downloads the same JSON; "Restore from a file on this phone" reads one.
+  - **Restore:** the window lists the app's backups in Drive (this sheet's first) and shows what is in one (tabs and row counts). Then either:
+    - **into a new sheet** (recommended): creates a spreadsheet with the same tabs, writes them (History RAW, the rest as typed), saves it to the phone's sheet list as "restored YYYY-MM-DD" and opens it;
+    - **over this sheet:** after a confirm and a pre-restore backup (to Drive, or a file on the phone without Drive), every tab in the backup is made if missing, cleared and rewritten; other tabs stay; then the sheet reloads.
+  - Not available in example mode. The CSP allows `https://www.googleapis.com`.
+  - **Setup:** the Google Cloud project needs the Google Drive API enabled, as well as the Sheets API.
+
+**v1.42 (History log):** `src/sheets/history.ts`.
+- **Tabs:** `History` (one line per log: `date`, `reason` first/interval/change, totals pre/post tax, liquid post-tax, pension, free money, retirement year, projected post-tax at retirement (nominal), `fingerprint`, `app_version`) and `HistoryDetail` (one line per holding and pension fund: `date`, `id`, name, type, value and deposited in ILS, amount, currency, rate, return used, return source).
+  - The app creates both tabs (with headers) on the first log, and writes values RAW, so dates stay `YYYY-MM-DD HH:mm` text.
+  - Only History is read back; it isn't part of the sheet check.
+- **When:** after a load has rendered, and after official returns have arrived, at most once per load:
+  - `first` when History is empty;
+  - `change` when the fingerprint differs from the last line's;
+  - `interval` when the last line is at least `history_interval_days` old (Settings, default 7; 0 = off).
+- **The fingerprint** is an FNV-1a stamp of hand-entered data: Holdings amounts, deposited, fund numbers, fees, returns, include, last_updated and quantity; Pension; Deposits; Grants; Goals; Loans.
+  - Rows with a ticker or quantity have their amount left out, as it is priced live.
+  - Every in-app save and Delta import reloads the sheet, so they log at once; so do edits made in the sheet itself.
+- **Not logged:** in example mode; a failed write (e.g. a read-only sheet) is ignored and retried on the next load.
+- **The chart:** History points older than a day become the past on the projection chart (k in months before now, in today's money when inflation is on): a shaded strip left of a dotted "Now" line, the pre- and post-tax lines through each point to today's values, and a dot per line. Year labels extend back. Nothing else in the UI changes.
 
 **v1.41.1:** Where to put new money leaves out study funds (the owner already deposits the yearly maximum), and its Once / Every month buttons get their own line, so nothing overlaps on a narrow phone. Better track finder: each card's first line shows the money in that track (the holding's value × the track's share).
 

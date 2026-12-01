@@ -14,7 +14,8 @@ const OUT = process.argv[3] ?? '.';
 const SHEET = 'TESTSHEET_abcdefghijklmnopqrstuvwxyz0123';
 const CLIENT = 'test-client-123.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
-const settings = settingsRows.map((r) => (r[0] === 'display_currency' ? ['display_currency', 'USD'] : r));
+// History logging is off for most of the run (so the write checks stay exact); section 5d turns it on.
+const settings = [...settingsRows.map((r) => (r[0] === 'display_currency' ? ['display_currency', 'USD'] : r)), ['history_interval_days', 0]];
 // The fixture plus the newer features: a recurring goal (repeat columns) and a Loans tab.
 const goalsX = [[...goalsRows[0], 'repeat_every_years', 'repeat_until_year'], ...goalsRows.slice(1), ['G7', 'Family vacation', 15000, 2027, 8, 7, '', 1, '', 1, 2032]];
 const loansX = [
@@ -34,6 +35,9 @@ const accCol = (holdingsRows[0] as string[]).indexOf('account_number');
 holdingsX.forEach((r) => r[0] === 'H2' && (r[accCol] = '7712345'));
 let govCalls = 0;
 let peerCalls = 0;
+let sheetsDelay = 0;
+const driveCalls: string[] = [];
+let driveFiles: { id: string; name: string; createdTime: string; size: string; appProperties: Record<string, string>; content: string }[] = [];
 // Cells that are formulas in the mock sheet (as typed): Broker C's deposited_amount.
 const depCol = String.fromCharCode(65 + (holdingsRows[0] as string[]).indexOf('deposited_amount'));
 const formulaCells: Record<string, string> = { ['Holdings!' + depCol + '4']: '=SUMIFS(Deposits!D:D,Deposits!B:B,A4)' };
@@ -51,7 +55,7 @@ const ok = (c: unknown, m: string) => (c ? console.log('ok   ' + m) : fail(m));
 
 const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){return{requestAccessToken:function(){
   if(c.client_id!==${JSON.stringify(CLIENT)})return c.error_callback({type:'bad_client'});
-  setTimeout(function(){c.callback({access_token:'FAKE',expires_in:3599,scope:${JSON.stringify(SCOPE)}})},20)}}}}}};`;
+  setTimeout(function(){c.callback({access_token:'FAKE',expires_in:3599,scope:c.scope})},20)}}}}}};`;
 
 (async () => {
   const browser = await chromium.launch();
@@ -80,7 +84,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await ctx.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: FAKE_GIS }));
   await ctx.route('https://accounts.google.com/o/oauth2/**', async (route) => {
     const q = new URL(route.request().url()).searchParams;
-    ok(q.get('response_type') === 'token' && q.get('scope') === SCOPE && q.get('client_id') === CLIENT, 'redirect method: token request with the Sheets scope and the entered client ID');
+    ok(q.get('response_type') === 'token' && q.get('scope')!.split(' ')[0] === SCOPE && q.get('client_id') === CLIENT, 'redirect method: token request with the Sheets scope and the entered client ID');
     const back = `${q.get('redirect_uri')}#access_token=FAKE&token_type=Bearer&expires_in=3599&scope=${encodeURIComponent(SCOPE)}&state=${q.get('state')}`;
     await route.fulfill({ status: 302, headers: { location: back } });
   });
@@ -120,16 +124,53 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
     }));
     return route.fulfill({ json: { success: true, result: { records } } });
   });
+  // Google Drive (backups): a list, a folder, multipart uploads, downloads and deletes, all in memory.
+  await ctx.route('https://www.googleapis.com/**', async (route) => {
+    const r = route.request();
+    const u = new URL(r.url());
+    driveCalls.push(r.method() + ' ' + u.pathname + (u.searchParams.get('uploadType') ? '?' + u.searchParams.get('uploadType') : ''));
+    if (r.headers()['authorization'] !== 'Bearer FAKE') badAuth++;
+    if (u.pathname.startsWith('/upload/drive/v3/files')) {
+      const body = r.postData() ?? '';
+      const parts = body.split(/--fpb\w+/).map((x) => x.split('\r\n\r\n').slice(1).join('\r\n\r\n').replace(/\r\n$/, ''));
+      const meta = JSON.parse(parts[1]);
+      const f = { id: 'f' + (driveFiles.length + 1), name: meta.name, createdTime: new Date(Date.now() + driveFiles.length).toISOString(), size: String(parts[2].length), appProperties: meta.appProperties, content: parts[2] };
+      driveFiles.push(f);
+      return route.fulfill({ json: f });
+    }
+    const m = /^\/drive\/v3\/files\/([^/]+)$/.exec(u.pathname);
+    if (m && r.method() === 'DELETE') { driveFiles = driveFiles.filter((f) => f.id !== m[1]); return route.fulfill({ status: 204, body: '' }); }
+    if (m && u.searchParams.get('alt') === 'media') return route.fulfill({ body: driveFiles.find((f) => f.id === m[1])?.content ?? '' });
+    if (u.pathname === '/drive/v3/files' && r.method() === 'POST') return route.fulfill({ json: { id: 'folder1' } });
+    const q = u.searchParams.get('q') ?? '';
+    if (/fpFolder/.test(q)) return route.fulfill({ json: { files: driveFiles.some((f) => f.id === 'folder1') ? [{ id: 'folder1' }] : [] } });
+    const sheet = /key='sheet' and value='([^']+)'/.exec(q)?.[1];
+    const list = driveFiles.filter((f) => !sheet || f.appProperties?.sheet === sheet).sort((a, b) => b.createdTime.localeCompare(a.createdTime));
+    return route.fulfill({ json: { files: list.map(({ content: _c, ...f }) => f) } });
+  });
   await ctx.route('https://sheets.googleapis.com/**', async (route) => {
     const r = route.request();
     const u = new URL(r.url());
     sheetCalls++;
     if (r.headers()['authorization'] !== 'Bearer FAKE') badAuth++;
     // Mocked routes still answer under setOffline, so drop the request like a dead network would.
+    if (sheetsDelay) await new Promise((res) => setTimeout(res, sheetsDelay));
     if (sheetsMode === 'offline') return route.abort('internetdisconnected');
     if (sheetsMode === 'ratelimit') return route.fulfill({ status: 429, json: { error: { message: 'Quota exceeded' } } });
     if (r.method() !== 'GET') {
-      writes.push({ method: r.method(), url: decodeURIComponent(u.pathname), body: r.postDataJSON() });
+      const path = decodeURIComponent(u.pathname);
+      const body = r.postDataJSON();
+      writes.push({ method: r.method(), url: path, body });
+      // Keep what the History log adds: new tabs, their header row, appended lines.
+      if (/:batchUpdate$/.test(path) && !/values:batchUpdate$/.test(path)) for (const q of body.requests ?? []) if (q.addSheet) tabs[q.addSheet.properties.title] = [];
+      if (/values:batchUpdate$/.test(path)) for (const x of body.data ?? []) {
+        const tn = String(x.range).split('!')[0].replace(/'/g, '');
+        if (tabs[tn] && !tabs[tn].length) tabs[tn].push(...x.values);
+      }
+      const put = /\/values\/'(History)'!A(\d+)$/.exec(path);
+      if (put && r.method() === 'PUT' && tabs.History) tabs.History[+put[2] - 1] = body.values[0];
+      const ap = /\/values\/'([^']+)'!A1:append$/.exec(path);
+      if (ap && /^History/.test(ap[1]) && tabs[ap[1]]) tabs[ap[1]].push(...body.values);
       return route.fulfill({ json: {} });
     }
     // Single-cell formula read (deposited_amount before a deposit): the mock sheet has no formulas.
@@ -190,6 +231,8 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.screenshot({ path: OUT + '/example.png', fullPage: true });
   await page.click('#demoExit');
   await page.waitForSelector('#setupSheet:not([hidden])');
+  ok((await page.isVisible('#hero')) && (await page.locator('#heroChips li').count()) === 4 && (await txt('.hero-t')) === 'Your money, one clear plan.', 'first screen: a welcome with the app mark, a promise and four feature chips');
+  await page.screenshot({ path: OUT + '/welcome.png' });
   ok(sheetCalls === 0 && writes.length === 0, 'example mode made no Google calls');
   await page.goto(URL0 + '?example');
   await page.waitForSelector('#app:not([hidden])');
@@ -244,8 +287,14 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.fill('#cid', CLIENT);
   await page.click('#cidGo');
   ok(await page.isVisible('#setupSign'), 'then asks to sign in');
+  ok(/^(Good (morning|afternoon|evening|night)) 👋$/.test(await txt('#heroHi')) && (await page.isVisible('#signIn')) && (await page.$eval('#signIn', (b) => b.getBoundingClientRect().bottom <= window.innerHeight)), 'the welcome greets by time of day, and the Google button shows without scrolling: ' + (await txt('#heroHi')));
   await page.screenshot({ path: OUT + '/setup-sign.png' });
+  sheetsDelay = 700;
   await page.click('#signIn');
+  await page.waitForSelector('#wl:not([hidden])');
+  ok(!(await page.isVisible('#signIn')) && !(await page.isVisible('#setupSign')) && !(await page.isVisible('#setupMore')) && (await page.getAttribute('#wl1', 'class')) === 'done' && (await txt('#wl1')).includes('Signed in with Google') && (await txt('#wl2')).includes('Reading your sheet') && /^💡 .{10,}/.test(await txt('#wlTip')) && !(await page.isVisible('#msg')), 'after signing in: a loading card (✓ Signed in with Google, Reading your sheet…, a tip); no sign-in button');
+  await page.screenshot({ path: OUT + '/signed-in-loading.png' });
+  sheetsDelay = 0;
   await page.waitForSelector('#setupCheck:not([hidden])');
   ok((await txt('#chkSum')).includes('Everything'), 'sheet check passes: ' + (await txt('#chkSum')));
   ok((await page.locator('#chkList .ck').count()) === 9, 'checklist lists the seven tabs (Loans, Deposits and Grants included) and the missing optional group and expected_yearly_cost columns');
@@ -923,6 +972,89 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.click('#aiX');
   await page.click('#lb');
 
+  // 5d. History log (v1.42, v1.43): on, every 7 days; two made-up past lines (old header, no detail) whose stamp
+  // differs from today's data, so the app logs a line now (bringing the header up to date) and draws the past.
+  const ago = (m: number) => { const x = new Date(); x.setMonth(x.getMonth() - m); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')} 09:00`; };
+  tabs.Settings = [...tabs.Settings.filter((r) => r[0] !== 'history_interval_days'), ['history_interval_days', 7]];
+  tabs.History = [
+    ['date', 'reason', 'total_pre_tax_ILS', 'total_post_tax_ILS', 'liquid_post_tax_ILS', 'pension_ILS', 'free_money_ILS', 'retirement_year', 'projected_post_tax_at_retirement_ILS', 'fingerprint', 'app_version'],
+    [ago(6), 'first', 900000, 800000, 700000, 300000, 50000, 2035, 2000000, 'old00000', '1.0.0'],
+    [ago(3), 'interval', 950000, 840000, 720000, 310000, 60000, 2035, 2100000, 'old00000', '1.0.0'],
+  ];
+  let hw0 = writes.length;
+  await page.click('#reload');
+  await page.waitForFunction(() => document.querySelectorAll('#chart .pastln').length === 2);
+  await page.waitForTimeout(800);
+  const hw = writes.slice(hw0).map((w) => w.method + ' ' + w.url);
+  ok(hw.includes(`PUT /v4/spreadsheets/${SHEET}/values/'History'!A1`) && hw.includes(`POST /v4/spreadsheets/${SHEET}/values/'History'!A1:append`) && !hw.some((u) => /HistoryDetail|:batchUpdate$/.test(u)), 'History: a line is logged on load, and an older header gets the detail column (no HistoryDetail tab any more): ' + hw.join(' | '));
+  const hl = tabs.History[3] as unknown[];
+  const det = JSON.parse(String(hl[11] ?? '{}')) as Record<string, unknown[]>;
+  ok(tabs.History.length === 4 && hl[1] === 'change' && Number(hl[2]) > 0 && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(String(hl[0])) && (tabs.History[0] as string[])[11] === 'detail' && Object.keys(det).length >= 4 && Array.isArray(det.H1), 'logged because the data changed, with every holding in the detail cell: ' + Object.keys(det).join(','));
+  ok((await page.locator('#chart .pastln').count()) === 2 && (await page.locator('#chart rect.past').count()) === 1, 'the projection chart shows the logged past left of today');
+  hw0 = writes.length;
+  await page.click('#reload');
+  await page.waitForSelector('#chart .pastln', { state: 'attached' });
+  await page.waitForTimeout(800);
+  ok(!writes.slice(hw0).some((w) => /History/.test(w.url)) && tabs.History.length === 4, 'reloading with nothing changed (and under 7 days) logs nothing');
+  // A change later the same day replaces today's line instead of adding one.
+  tabs.Holdings = tabs.Holdings.map((r, i) => (i === 1 ? r.map((v, j) => (j === (tabs.Holdings[0] as string[]).indexOf('current_amount') ? Number(v) + 1000 : v)) : r));
+  hw0 = writes.length;
+  await page.click('#reload');
+  await page.waitForTimeout(1500);
+  ok(writes.slice(hw0).some((w) => w.method === 'PUT' && w.url.endsWith(`values/'History'!A4`)) && tabs.History.length === 4, 'a change later the same day replaces that day’s line (one line a day)');
+  tabs.Holdings = tabs.Holdings.map((r, i) => (i === 1 ? r.map((v, j) => (j === (tabs.Holdings[0] as string[]).indexOf('current_amount') ? Number(v) - 1000 : v)) : r));
+  tabs.Settings = tabs.Settings.map((r) => (r[0] === 'history_interval_days' ? ['history_interval_days', 0] : r));
+  delete tabs.History;
+
+  // 5e. 🛟 Backups (v1.43): off until turned on (one Drive permission); back up now; restore from Drive into a new sheet.
+  await page.click('#reload');
+  await page.waitForSelector('#app:not([hidden])');
+  await page.waitForTimeout(500);
+  ok(driveCalls.length === 0, 'Drive is not touched until backups are turned on');
+  ok((await txt('#bkLast2')) === 'Drive backups are off' && (await page.isVisible('#bkLine')), 'the Backups button has its own line, saying backups are off');
+  await page.click('#bkBtn');
+  ok((await txt('#dlgB')).includes('Off') && (await page.isVisible('#bkOnB')), 'the Backups window: off, with a Turn on button and what the permission allows');
+  await page.click('#bkOnB');
+  await page.waitForSelector('#bkNow');
+  ok((await txt('#dlgB')).includes('On') && driveCalls.some((c) => c.startsWith('GET /drive/v3/files')), 'turning on asks Google for Drive too, then lists the backups');
+  await page.click('#bkNow');
+  await page.waitForFunction(() => /Backed up to Drive/.test(document.getElementById('bkMsg')!.textContent!));
+  const up = driveFiles[driveFiles.length - 1];
+  const upB = JSON.parse(up.content);
+  ok(up.appProperties.sheet === SHEET && up.appProperties.kind === 'manual' && upB.app === 'finance-planner' && upB.tabs.Holdings.length === tabs.Holdings.length && Object.keys(upB.tabs).includes('Goals') && /^Finance Planner backup \d{4}-\d\d-\d\d \d{4} manual - Test sheet\.json$/.test(up.name), 'Back up now: every tab, as a small JSON file in the Drive folder: ' + up.name);
+  await page.waitForSelector('#bkList [data-bk]');
+  ok((await page.locator('#bkList .bkrow').count()) === driveFiles.length, 'the list shows the backups');
+  ok(/^Last backup: \d+ \w+ \d{4}/.test(await txt('#bkLast2')), 'the line under the button shows the last backup: ' + (await txt('#bkLast2')));
+  await page.click('#bkList [data-bk]');
+  await page.waitForSelector('#bkNew');
+  ok(/Holdings/.test(await txt('#dlgB')) && /Goals/.test(await txt('#dlgB')), 'picking a backup shows what is in it and the two ways to restore');
+  await page.screenshot({ path: OUT + '/backups.png' });
+  const created: string[] = [];
+  await page.route('https://sheets.googleapis.com/v4/spreadsheets', async (route) => {
+    created.push(route.request().postData() ?? '');
+    return route.fulfill({ json: { spreadsheetId: 'RESTORED_SHEET_000000000000000000000000' } });
+  });
+  hw0 = writes.length;
+  await page.click('#bkNew');
+  await page.waitForFunction(() => !(document.getElementById('dlg') as HTMLDialogElement).open);
+  await page.waitForTimeout(800);
+  const restW = writes.slice(hw0).filter((w) => w.url.includes('RESTORED_SHEET'));
+  ok(created.length === 1 && JSON.parse(created[0]).sheets.length === Object.keys(upB.tabs).length && restW.some((w) => w.url.endsWith('values:batchUpdate')), 'Restore into a new sheet: a new spreadsheet with the same tabs, filled in');
+  // A new sheet gets the one-time sheet check first, then opens.
+  await page.waitForSelector('#setupCheck:not([hidden])');
+  await page.click('#openApp');
+  await page.waitForSelector('#app:not([hidden])');
+  ok((await page.$eval('#sheetSel', (e) => (e as HTMLSelectElement).selectedOptions[0]?.textContent ?? '')).startsWith('restored'), 'and the app switches to it (saved in the sheet list)');
+  await page.unroute('https://sheets.googleapis.com/v4/spreadsheets');
+  // Back to the test sheet, and drop the restored one from the phone's list.
+  await page.selectOption('#sheetSel', SHEET);
+  await page.waitForSelector('#app:not([hidden])');
+  await page.waitForTimeout(800);
+  await page.evaluate(() => {
+    const k = 'fp_sheets';
+    localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k) || '[]').filter((x: { id: string }) => !x.id.startsWith('RESTORED'))));
+  });
+
   // 6. Errors: rate limit, offline, missing tab.
   sheetsMode = 'ratelimit';
   await page.click('#reload');
@@ -949,7 +1081,7 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
 
   // 7. Privacy: nothing but choices on the phone; token gone after a restart.
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
-  ok(!stored.includes('FAKE') && !/\d{5,}/.test(stored.replace(/TESTSHEET_\w+/, '')), 'no token or amounts in local storage: ' + Object.keys(JSON.parse(stored)).join(', '));
+  ok(!stored.includes('FAKE') && !/\d{5,}/.test(stored.replace(/TESTSHEET_\w+/g, '').replace(/RESTORED_SHEET_\w+/g, '')), 'no token or amounts in local storage: ' + Object.keys(JSON.parse(stored)).join(', '));
   await page.reload();
   await page.waitForSelector('#setupSign:not([hidden])');
   ok((await txt('#signH')) === 'Sign in again', 'after restart the token is gone: "Sign in again"');

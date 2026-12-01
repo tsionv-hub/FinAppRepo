@@ -35,7 +35,7 @@ Always open the app from its icon.
 3. Google shows **"Google hasn't verified this app"**. That's normal for a private app: tap **Advanced** → **Go to Finance Planner** → **Continue**.
 4. The **Sheet check** shows what was found. When everything has a ✓, tap **Open the planner**.
 
-Next time: open the icon → **Continue with Google**. You sign in again each time on purpose; the app keeps no login on the phone.
+Next time: open the icon → **Continue with Google**. The app keeps no login on the phone, on purpose. Once you've signed in, a **Getting your plan ready…** card shows the steps (✓ signed in, reading your sheet, building your projection) and a tip while you wait.
 
 **Several sheets** (for example your own and your parents'): the nickname of the open sheet is shown at the top. Tap it to switch sheets, **Add a sheet** (link + nickname) or **Rename this sheet**. Each sheet is checked once the first time you open it. You need to be signed in with a Google account that can open the sheet. **Remove this sheet** (bottom) takes it off the list; the sheet itself isn't touched.
 
@@ -130,6 +130,23 @@ Tap **💬 Ask AI** (bottom corner) to ask questions in your own words, in Hebre
 - It's a planning tool with simplified tax rules, not financial advice.
 
 ---
+
+### History
+Each time you open the app it may write a line to a **History** tab in your sheet. It creates the tab the first time.
+- **When it logs:** at most every `history_interval_days` (Settings, default 7; 0 turns it off). It logs **right away** if anything you enter by hand changed since the last line: amounts, deposits, fees, tracks, goals or loans. That includes changes made in the app and Delta imports. Prices that update by themselves (ETFs, shares) don't count as a change.
+- **At most one line a day:** a later change the same day replaces that day's line.
+- **What a line holds:** the date, the reason, your totals before and after tax, liquid money, pension, free money, what the projection expected at retirement, and each holding in one compact `detail` cell.
+- **In the app:** the projection chart shows the logged past as a shaded strip left of "Now", with a dot for each line. If you don't open the app for a while, there's simply a gap.
+- You can edit or delete lines in the sheet. The app only adds.
+
+### 🛟 Backups
+The **🛟 Backups** button sits on its own line at the bottom of the main screen, with the time of the last backup under it.
+- **Drive backups** (optional): tap **Turn on Drive backups** and approve once. Google asks whether the app may make files in your Drive; it can only see the files it makes itself. From then on the app copies every tab of your sheet (formulas included) to a **Finance Planner backups** folder in your Drive: once a month, after each Delta import, and before a restore. It keeps the last 12 monthly copies. **Back up now** makes one at any time.
+- **Without Drive:** **Save a backup file to this phone**, and **Restore from a file on this phone**.
+- **Restore:** pick a backup to see what's in it, then:
+  - **Restore into a new sheet** (recommended): your current sheet isn't touched, and the app opens the new one.
+  - **Replace this sheet's tabs:** a backup of how it is now is made first.
+- **One-time setup:** in the Google Cloud project you made for sign-in, enable the **Google Drive API** too (APIs & Services → Library → Google Drive API → Enable).
 
 ## 7. Privacy
 
