@@ -304,6 +304,12 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.waitForFunction(() => document.getElementById('fm')!.textContent!.includes('₪'));
   await page.waitForFunction(() => (document.querySelectorAll('#chart path')[2]?.getAttribute('d') ?? '').length > 10);
   ok(true, 'free-money line is drawn after the panels');
+  // Live pills (v1.46): USD/ILS from Settings, re-read every 10 s.
+  ok((await page.isVisible('#live')) && (await page.getAttribute('#live .lv', 'title')) === 'USD/ILS' && (await txt('#live .lvv')) === '₪3.7000' && /^\d\d:\d\d:\d\d$/.test(await txt('#liveT')) && (await page.locator('#live .lvdot').count()) === 1, 'a live USD/ILS pill at the top: ' + (await txt('#live')));
+  tabs.Settings = tabs.Settings.map((r) => (r[0] === 'USD' ? ['USD', '3.75'] : r));
+  await page.waitForFunction(() => document.querySelector('#live .lvv')?.textContent?.includes('3.7500'), null, { timeout: 15000 });
+  ok((await page.$eval('#live .lv', (e) => e.className)).includes('up'), 'within 10 seconds the pill shows the new rate, flashing up');
+  tabs.Settings = tabs.Settings.map((r) => (r[0] === 'USD' ? ['USD', '3.7'] : r));
 
   // 2. Panels.
   console.log('     post-tax', await txt('#post'), '| pre-tax', await txt('#pre'), '| free', await txt('#fm'));

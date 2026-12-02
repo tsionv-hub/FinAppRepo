@@ -131,6 +131,9 @@ Tap **💬 Ask AI** (bottom corner) to ask questions in your own words, in Hebre
 
 ---
 
+### Live quotes
+At the top of the main screen two pills show the **dollar rate** (USD → ₪) and **your stock's price** (from the stock holding's ticker), with today's change ▲/▼. They come from your sheet's Google Finance cells and are re-read every 10 seconds while the app is open; a value that changes flashes. For the ▲/▼ change, add `usd_prev_close` and `stock_change_pct` to Settings (the template has them). Google Finance updates currencies within minutes and US stocks with up to about 20 minutes' delay. In Google Sheets, set File → Settings → Calculation → **On change and every minute**.
+
 ### History
 Each time you open the app it may write a line to a **History** tab in your sheet. It creates the tab the first time.
 - **When it logs:** at most every `history_interval_days` (Settings, default 7; 0 turns it off). It logs **right away** if anything you enter by hand changed since the last line: amounts, deposits, fees, tracks, goals or loans. That includes changes made in the app and Delta imports. Prices that update by themselves (ETFs, shares) don't count as a change.
