@@ -25,6 +25,8 @@ export interface SheetData {
   headers: { holdings: string[]; deposits: string[]; grants: string[]; pension: string[] };
   /** The Holdings tab as read (values), to fill the edit form. */
   holdingsRows: Rows;
+  /** The Settings tab as read (values), for the live quote pills. */
+  settingsRows: Rows;
   /** The Pension tab as read (empty when there is none). */
   pensionRows: Rows;
   fetchedAt: number;
@@ -80,6 +82,7 @@ export function fromRows(title: string, tabs: string[], rows: Record<string, Row
         pension: (rows.Pension?.[0] ?? []).map((h) => String(h ?? '').trim()),
       },
       holdingsRows: rows.Holdings,
+      settingsRows: rows.Settings,
       pensionRows: rows.Pension ?? [],
       fetchedAt: Date.now(),
       tabs,

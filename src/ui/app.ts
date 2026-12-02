@@ -14,6 +14,8 @@ import { exampleOfficialRecords, examplePeerRecords, exampleRows } from '../exam
 import { initFeeCheck, renderFeeCheck } from './feecheck';
 import { initTools, renderTools } from './tools';
 import { autoBackup, backupAfterImport, initBackups, showLastLine } from './backups';
+import { showQuotes, startQuotes, stopQuotes } from './live';
+import { quotes } from '../sheets/live';
 import { fetchPeers, peersFrom } from '../official/peers';
 import { HISTORY_COLS, HISTORY_TAB, pastPoints, sameDay, shouldLog, writeHistory } from '../sheets/history';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
@@ -392,6 +394,11 @@ export function showApp(): void {
   const c = deps.client();
   if (!deps.demo() && c) markChecked(c.id);
   deps.onReady();
+  // Live pills (v1.46): drawn from the rows just read, then re-read every 10 s (not in example mode).
+  const demo = deps.demo();
+  showQuotes(quotes(data.settingsRows, data.holdingsRows), demo ? null : new Date(), demo);
+  if (demo) stopQuotes();
+  else startQuotes(() => deps.client());
   render();
 }
 

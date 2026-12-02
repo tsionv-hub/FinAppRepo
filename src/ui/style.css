@@ -620,3 +620,19 @@ dialog.fsdlg::backdrop { background: rgba(0, 0, 0, .45); }
   #setup, .hero-mark, .wl-anim i, .wl-tip.in { animation: none; }
   .wl-steps li.now .wl-ic { animation-duration: 2.4s; }
 }
+
+/* Live quote pills (v1.46). */
+.live { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; }
+.lv { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; padding: 6px 8px; white-space: nowrap; border-radius: 999px; background: var(--card); border: 1px solid var(--ln); font-size: 13px; box-shadow: 0 2px 8px -6px rgba(0,0,0,.3); }
+.lvl { color: var(--mu); font-size: 11.5px; font-weight: 600; }
+.lvv { font-size: 14px; font-variant-numeric: tabular-nums; }
+.lvch { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mu); }
+.lvch.pos { color: var(--ok); } .lvch.neg { color: var(--bad); }
+.lv.up { animation: lvup 1.2s ease; } .lv.down { animation: lvdown 1.2s ease; }
+@keyframes lvup { 0% { background: color-mix(in srgb, var(--ok) 28%, var(--card)); } 100% { background: var(--card); } }
+@keyframes lvdown { 0% { background: color-mix(in srgb, var(--bad) 24%, var(--card)); } 100% { background: var(--card); } }
+.lvt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.lvdot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; animation: lvpulse 2s ease-in-out infinite; }
+@keyframes lvpulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.live:has(.lv:only-of-type) { grid-template-columns: auto; justify-content: start; }
+@media (prefers-reduced-motion: reduce) { .lv.up, .lv.down, .lvdot { animation: none; } }
