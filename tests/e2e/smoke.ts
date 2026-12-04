@@ -319,9 +319,11 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.click('#eggBtn');
   ok((await page.locator('#dlgB input[data-egg]').count()) === 4 && !(await page.isChecked('#dlgB input[data-egg=money]')), 'the 🥚 picker lists four surprises, money rain off on this iPhone');
   await page.check('#dlgB input[data-egg=money]');
-  await page.click('#dlgB [data-try=money]');
-  ok((await page.locator('.egg-rain span').count()) > 20, 'Try: money rain falls');
+  await page.waitForTimeout(7000);
+  const drops = await page.locator('.egg-rain span').count();
+  ok(drops >= 8 && drops < 60, 'ticking money rain starts it, and it keeps falling (still raining after 7 s, without piling up): ' + drops);
   await page.uncheck('#dlgB input[data-egg=money]');
+  ok((await page.locator('.egg-rain').count()) === 0, 'unticking it stops the rain at once');
   await page.click('#dlgX');
   tabs.Settings = tabs.Settings.filter((r) => r[0] !== 'eggs');
   await page.click('#reload');
