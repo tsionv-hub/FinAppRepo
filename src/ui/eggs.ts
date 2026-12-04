@@ -57,7 +57,41 @@ function rain(chars: string[], count: number, ms = 4200): void {
   setTimeout(() => box.remove(), ms + 1500);
 }
 
-const moneyRain = () => rain(['💵', '💰', '💸', '🤑', '$', '💲'], 46);
+const MONEY = ['💵', '💰', '💸', '🤑', '$', '💲'];
+const moneyRain = () => rain(MONEY, 46);
+
+/**
+ * Money rain that keeps falling while it is switched on: a few notes a second, each removed when it lands.
+ * Nothing is added while the app is in the background.
+ */
+let rainBox: HTMLDivElement | null = null;
+let rainTimer: ReturnType<typeof setInterval> | null = null;
+function startMoneyRain(): void {
+  if (rainTimer || calm()) return;
+  rainBox = document.createElement('div');
+  rainBox.className = 'egg-rain';
+  rainBox.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(rainBox);
+  const drop = () => {
+    if (document.hidden || !rainBox) return;
+    const s = document.createElement('span');
+    s.textContent = MONEY[Math.floor(Math.random() * MONEY.length)];
+    s.style.left = Math.random() * 100 + '%';
+    s.style.fontSize = 18 + Math.random() * 18 + 'px';
+    s.style.animationDuration = 3 + Math.random() * 2.5 + 's';
+    s.style.setProperty('--spin', (Math.random() * 360 - 180).toFixed(0) + 'deg');
+    s.addEventListener('animationend', () => s.remove());
+    rainBox.appendChild(s);
+  };
+  for (let i = 0; i < 6; i++) setTimeout(drop, i * 120);
+  rainTimer = setInterval(drop, 280);
+}
+function stopMoneyRain(): void {
+  if (rainTimer) clearInterval(rainTimer);
+  rainTimer = null;
+  rainBox?.remove();
+  rainBox = null;
+}
 const confetti = () => rain(['🎉', '🎊', '✨', '🥳', '⭐'], 40);
 
 function piggy(): void {
@@ -79,8 +113,9 @@ export function runEggs(allowed: boolean, allGoalsOk: boolean): void {
   const b = document.getElementById('eggBtn');
   if (b) b.hidden = !allowed;
   unicorn(allowed && on('unicorn'));
+  if (allowed && on('money')) startMoneyRain();
+  else stopMoneyRain();
   if (!allowed) return;
-  if (on('money')) moneyRain();
   if (on('confetti') && allGoalsOk) setTimeout(confetti, on('money') ? 2500 : 0);
   if (on('piggy')) setTimeout(piggy, 1200);
 }
@@ -98,6 +133,10 @@ export function showEggs(openDialog: (title: string, sub: string, body: string) 
       all[x.dataset.egg!] = x.checked;
       set(KEYS.eggs, JSON.stringify(all));
       if (x.dataset.egg === 'unicorn') unicorn(x.checked);
+      if (x.dataset.egg === 'money') {
+        if (x.checked) startMoneyRain();
+        else stopMoneyRain();
+      }
     }),
   );
   body.querySelectorAll<HTMLButtonElement>('button[data-try]').forEach((b) =>
