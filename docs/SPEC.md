@@ -333,6 +333,18 @@ The holding popup has **✏️ Edit**, and the Holdings panel has **➕ Add hold
 - Delta import no longer proposes `return_5y_avg_pct` for rows that have (or get) fund numbers.
 - So the sheet's return cells can be left blank wherever official data exists.
 
+**v1.46 (Live quotes):**
+- **Two pills at the top of the main screen** (`src/sheets/live.ts`, `src/ui/live.ts`):
+  - **USD:** the USD → ILS rate from Settings `USD` (the sheet's GOOGLEFINANCE cell).
+  - **Your stock:** the first vested `Stocks` holding with a ticker and a quantity; price = current_amount ÷ quantity, labelled with the ticker symbol.
+- **The day's change** comes from two optional Settings keys:
+  - `usd_prev_close`, e.g. `=INDEX(GOOGLEFINANCE("CURRENCY:USDILS","price",WORKDAY(TODAY(),-1)),2,2)`;
+  - `stock_change_pct`, e.g. `=GOOGLEFINANCE("NASDAQ:INTC","changepct")`.
+  - Shown as ▲/▼ %, green or red.
+- **Refresh:** every 10 seconds while the app is open and on screen, the app re-reads only Settings A:B and Holdings (one batchGet), and at once when you come back to the app. A value that changed flashes green or red. A pulsing dot marks it live; the time of the last read is in the tooltip.
+- No other service is called. Quotes are as fresh as Google Finance: forex within minutes, US stocks delayed up to about 20 minutes. Setting the sheet's recalculation to "every minute" (File → Settings → Calculation) keeps those cells current.
+- Example mode shows the pills without refreshing.
+
 **v1.45 (Welcome screens):**
 - **The setup screens open with a hero:**
   - an app mark (gradient tile with a rising line) and a greeting by time of day ("Good morning/afternoon/evening/night 👋", with "Welcome back ·" if this phone signed in before);

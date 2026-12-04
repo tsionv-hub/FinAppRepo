@@ -96,6 +96,7 @@
 </section>
 
 <div id="app" hidden>
+<div class="live" id="live" hidden aria-live="off"></div>
 <div class="hint" data-t="hint"></div>
 <div class="infl-bar warn" id="inflBar" role="status"><span class="infl-ic" id="inflIc" aria-hidden="true">!</span><div class="infl-txt" id="inflTxt"></div><div class="infl-act"><button class="infl-btn" id="infl" aria-pressed="false"></button><button type="button" class="hq" id="inflHelp" aria-label="?">🤔</button></div></div>
 
@@ -166,7 +167,7 @@
 
 <button type="button" class="toolsbtn" id="toolsBtn">🧰 <span data-t="tlBtn"></span></button>
 <div class="bkline" id="bkLine"><button class="s" id="bkBtn" data-t="bkBtn"></button><span class="lbl" id="bkLast2"></span></div>
-<div class="foot" id="foot"><button class="s" id="chgSheet" data-t="chg"></button><button class="s" id="tplBtn2" data-t="tpl"></button><button class="s" id="signOut" data-t="out"></button><button class="s" id="forget" data-t="forget"></button></div>
+<div class="foot" id="foot"><button class="s egg-btn" id="eggBtn" hidden aria-label="🥚">🥚</button><button class="s" id="chgSheet" data-t="chg"></button><button class="s" id="tplBtn2" data-t="tpl"></button><button class="s" id="signOut" data-t="out"></button><button class="s" id="forget" data-t="forget"></button></div>
 </div>
 <dialog id="dlg" aria-labelledby="dlgT"><div class="dh"><h2 id="dlgT"></h2><button class="s" id="dlgX" data-t="close"></button></div><div id="dlgB"></div></dialog>
 <dialog id="toolsDlg" class="fsdlg" aria-labelledby="toolsT"><div class="fchead"><h2 id="toolsT">🧰 <span data-t="tlT"></span></h2><button class="s" id="toolsX" data-t="close"></button></div>
