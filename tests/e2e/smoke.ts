@@ -310,6 +310,22 @@ const FAKE_GIS = `window.google={accounts:{oauth2:{initTokenClient:function(c){r
   await page.waitForFunction(() => document.querySelector('#live .lvv')?.textContent?.includes('3.7500'), null, { timeout: 15000 });
   ok((await page.$eval('#live .lv', (e) => e.className)).includes('up'), 'within 10 seconds the pill shows the new rate, flashing up');
   tabs.Settings = tabs.Settings.map((r) => (r[0] === 'USD' ? ['USD', '3.7'] : r));
+  // Little surprises: hidden without the sheet's switch; with it, the 🥚 picker (money rain is off by default on iPhone).
+  ok(!(await page.isVisible('#eggBtn')), 'no 🥚 without the sheet switch');
+  tabs.Settings = [...tabs.Settings, ['eggs', 1]];
+  await page.click('#reload');
+  await page.waitForSelector('#eggBtn:not([hidden])');
+  ok((await page.locator('.egg-rain').count()) === 0, 'with eggs on in the sheet: the 🥚 shows, and on an iPhone no money rain by default');
+  await page.click('#eggBtn');
+  ok((await page.locator('#dlgB input[data-egg]').count()) === 4 && !(await page.isChecked('#dlgB input[data-egg=money]')), 'the 🥚 picker lists four surprises, money rain off on this iPhone');
+  await page.check('#dlgB input[data-egg=money]');
+  await page.click('#dlgB [data-try=money]');
+  ok((await page.locator('.egg-rain span').count()) > 20, 'Try: money rain falls');
+  await page.uncheck('#dlgB input[data-egg=money]');
+  await page.click('#dlgX');
+  tabs.Settings = tabs.Settings.filter((r) => r[0] !== 'eggs');
+  await page.click('#reload');
+  await page.waitForSelector('#eggBtn', { state: 'hidden' });
 
   // 2. Panels.
   console.log('     post-tax', await txt('#post'), '| pre-tax', await txt('#pre'), '| free', await txt('#fm'));
