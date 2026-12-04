@@ -34,6 +34,8 @@ export const KEYS = {
   bkLast: P + 'bk_last',
   /** v1.44.1 one-time reset of the sign-in method to the popup. */
   authReset: P + 'auth_reset',
+  /** This phone's choice of little surprises (UI choice only). */
+  eggs: P + 'eggs',
 } as const;
 
 function ls(): Storage | null {

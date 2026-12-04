@@ -16,6 +16,7 @@ import { initTools, renderTools } from './tools';
 import { autoBackup, backupAfterImport, initBackups, showLastLine } from './backups';
 import { showQuotes, startQuotes, stopQuotes } from './live';
 import { quotes } from '../sheets/live';
+import { eggsAllowed, runEggs, showEggs } from './eggs';
 import { fetchPeers, peersFrom } from '../official/peers';
 import { HISTORY_COLS, HISTORY_TAB, pastPoints, sameDay, shouldLog, writeHistory } from '../sheets/history';
 import { planImport, applyProposals, type ImportPlan, type Proposal } from '../import/proposals';
@@ -399,6 +400,7 @@ export function showApp(): void {
   showQuotes(quotes(data.settingsRows, data.holdingsRows), demo ? null : new Date(), demo);
   if (demo) stopQuotes();
   else startQuotes(() => deps.client());
+  runEggs(!demo && eggsAllowed(data.settingsRows), !!cache && cache.r.res.length > 0 && cache.r.res.every((x) => x.ok));
   render();
 }
 
@@ -1585,6 +1587,7 @@ export function initApp(d: AppDeps): void {
   $('grv').addEventListener('click', () => goalsReview());
   initFeeCheck();
   initTools();
+  $('eggBtn').addEventListener('click', () => showEggs(openDialog));
   initBackups({ client: () => deps.client(), demo: () => deps.demo(), openDialog: (a, b, c) => openDialog(a, b, c), connectDrive: () => deps.connectDrive(), openSheet: (id, nick) => deps.openSheet(id, nick), reload: () => load() }, __APP_VERSION__);
   $('rb').addEventListener('click', saveRes);
   $('rb2').addEventListener('click', saveRet);
