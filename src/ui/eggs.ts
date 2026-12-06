@@ -13,19 +13,21 @@ const EGGS: Egg[] = [
   { id: 'unicorn', icon: '🦄' },
 ];
 
-export const isAndroid = () => /Android/i.test(navigator.userAgent);
+export const isAndroid = () => /Android/i.test(navigator.userAgent) || (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform === 'Android';
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-/** This phone's choices; anything not chosen yet follows the phone's default. */
-function chosen(): Record<string, boolean> {
-  let saved: Record<string, boolean> = {};
+/** Only what this phone's user ticked or unticked themselves. */
+function saved(): Record<string, boolean> {
   try {
-    saved = JSON.parse(get(KEYS.eggs) || '{}') as Record<string, boolean>;
+    return JSON.parse(get(KEYS.eggs) || '{}') as Record<string, boolean>;
   } catch {
-    /* ignore */
+    return {};
   }
+}
+/** This phone's choices; anything never changed by hand follows the phone's default (money rain on Android). */
+function chosen(): Record<string, boolean> {
   const defaults: Record<EggId, boolean> = { money: isAndroid(), confetti: false, piggy: false, unicorn: false };
-  return { ...defaults, ...saved };
+  return { ...defaults, ...saved() };
 }
 const on = (id: EggId) => !!chosen()[id];
 
@@ -57,7 +59,7 @@ function rain(chars: string[], count: number, ms = 4200): void {
   setTimeout(() => box.remove(), ms + 1500);
 }
 
-const MONEY = ['💵', '💰', '💸', '🤑', '$', '💲'];
+const MONEY = ['💵', '💰', '💸', '🤑', '$', '💲', '🎿', '⛷️'];
 const moneyRain = () => rain(MONEY, 46);
 
 /**
@@ -67,9 +69,10 @@ const moneyRain = () => rain(MONEY, 46);
 let rainBox: HTMLDivElement | null = null;
 let rainTimer: ReturnType<typeof setInterval> | null = null;
 function startMoneyRain(): void {
-  if (rainTimer || calm()) return;
+  // A deliberate choice, so it runs even with "reduce motion" on (many Android phones switch animations off).
+  if (rainTimer) return;
   rainBox = document.createElement('div');
-  rainBox.className = 'egg-rain';
+  rainBox.className = 'egg-rain keep';
   rainBox.setAttribute('aria-hidden', 'true');
   document.body.appendChild(rainBox);
   const drop = () => {
@@ -129,9 +132,10 @@ export function showEggs(openDialog: (title: string, sub: string, body: string) 
   const body = document.getElementById('dlgB')!;
   body.querySelectorAll<HTMLInputElement>('input[data-egg]').forEach((x) =>
     x.addEventListener('change', () => {
-      const all = chosen();
-      all[x.dataset.egg!] = x.checked;
-      set(KEYS.eggs, JSON.stringify(all));
+      // Save just this egg, so the others keep following the phone's default.
+      const mine = saved();
+      mine[x.dataset.egg!] = x.checked;
+      set(KEYS.eggs, JSON.stringify(mine));
       if (x.dataset.egg === 'unicorn') unicorn(x.checked);
       if (x.dataset.egg === 'money') {
         if (x.checked) startMoneyRain();

@@ -650,4 +650,4 @@ html.egg-unicorn { --ac: #c026d3; --ac2: #f0abfc; --c1: #a855f7; --c2: #ec4899; 
 .egg-row input { width: 20px; height: 20px; margin: 0; }
 .egg-ic { font-size: 22px; }
 .egg-row .lbl { display: block; }
-@media (prefers-reduced-motion: reduce) { .egg-rain, .egg-piggy { display: none; } }
+@media (prefers-reduced-motion: reduce) { .egg-rain:not(.keep), .egg-piggy { display: none; } .egg-rain.keep span { animation-duration: 3.5s !important; animation-name: eggfall !important; } }
